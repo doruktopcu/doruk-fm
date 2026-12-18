@@ -30,7 +30,7 @@
   <script src="reader.js" defer></script>
   <script src="tuner.js" defer></script>
 </head>
-<body>
+<body data-i="0">
 <main>
   <header>
     <div class="identity">
@@ -54,9 +54,15 @@
   </header>
   <div class="stage" id="stage">
     <div class="panorama" aria-hidden="true">
-      <img class="plate dusk" src="ankara.webp" width="1774" height="887" alt="" fetchpriority="high" draggable="false">
+      <img class="plate dusk" src="ankara.webp" width="1774" height="887" alt="" draggable="false">
       <canvas class="plate" id="sky" width="1774" height="887"></canvas>
       <img class="plate day" src="ankara-day.webp" width="1774" height="887" alt="" draggable="false">
+      <img class="plate scene" data-scene="0" data-time="night" src="window-night.webp" width="1774" height="887" alt="" loading="lazy" draggable="false">
+      <img class="plate scene" data-scene="0" data-time="day" src="window-day.webp" width="1774" height="887" alt="" loading="lazy" draggable="false">
+      <img class="plate scene" data-scene="1" data-time="night" src="road-night.webp" width="1774" height="887" alt="" loading="lazy" draggable="false">
+      <img class="plate scene" data-scene="1" data-time="day" src="road-day.webp" width="1774" height="887" alt="" loading="lazy" draggable="false">
+      <img class="plate scene" data-scene="3" data-time="night" src="roof-night.webp" width="1774" height="887" alt="" loading="lazy" draggable="false">
+      <img class="plate scene" data-scene="3" data-time="day" src="roof-day.webp" width="1774" height="887" alt="" loading="lazy" draggable="false">
       <canvas class="plate" id="night" width="1774" height="887"></canvas>
     </div>
     <div class="info">

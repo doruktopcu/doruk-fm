@@ -3,8 +3,17 @@ const cityMotion = (() => {
   const canvas = document.getElementById('night');
   const c = canvas.getContext('2d');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  if (!c) return { transmit(){}, clock(){}, afterHours(){}, morse(){}, daylight(){} };
+  if (!c) return { transmit(){}, clock(){}, afterHours(){}, morse(){}, daylight(){}, scene(){} };
   let day=false;
+  // Which view is showing. 2 and the hidden station share the skyline;
+  // the others have their own plate. sun: sun or moon. tip: tower antenna.
+  const views={
+    0:{sun:[1120,196],tip:[1340,284],scale:.34},
+    1:{sun:[1010,172],tip:[1218,420],scale:.3},
+    3:{sun:[1290,222],tip:[1097,427],scale:.36}
+  };
+  const skyline={sun:[1010,172],tip:[1328,219],scale:1};
+  let place=0,view=views[0];
   const clamp = n => Math.min(1, Math.max(0,n));
   function smooth(n){
     n=clamp(n);
@@ -31,7 +40,7 @@ const cityMotion = (() => {
   }));
   let queue=rooms.slice(), nextSwitch=1.25, previousRoom;
   function paintRoom(room, amount){
-    if(day)return; // no lamps to switch in daylight
+    if(day||view!==skyline)return; // no lamps to switch in daylight or elsewhere
     c.globalAlpha=room.depth*amount;
     c.fillStyle='#031721';
     for(const [x,y,w,h] of room.panes){
@@ -252,7 +261,12 @@ const cityMotion = (() => {
   }
   function waves(now){
     if(signal<0&&codeStart<0)return;
-    c.clearRect(1196,88,264,261);
+    if(view===skyline)c.clearRect(1196,88,264,261);
+    c.save();c.translate(...view.tip);c.scale(view.scale,view.scale);c.translate(-1328,-219);
+    beacon(now);
+    c.restore();
+  }
+  function beacon(now){
     if(codeStart>=0){
       const t=(now-codeStart)/1000;
       for(const [at,duration] of plateCode){
@@ -318,7 +332,7 @@ const cityMotion = (() => {
   // Daylight: a sun and slow clouds on their own canvas, behind the hills.
   // Clouds are built from 4px blocks to sit with the pixel artwork.
   const sky2d=document.getElementById('sky').getContext('2d');
-  const sunlit=['#ffffff','#f8fbf8','#dfecef','#c3dbe6'],moonlit=['#34525f','#1b3542','#142b37','#0e222d'];
+  const sunlit=['#ffffff','#f8fbf8','#dfecef','#c3dbe6'],moonlit=['#34525f','#1b3542','#142b37','#0e222d'],indigo=['#3b4576','#1f2750','#181e42','#111634'];
   function cloud(puffs,[rim,body,shade,base]=sunlit){
     const s=4,el=document.createElement('canvas'),d=el.getContext('2d');
     const w=Math.max(...puffs.map(p=>p[0]+p[2]))+1,h=Math.max(...puffs.map(p=>p[1]))+1;
@@ -348,6 +362,7 @@ const cityMotion = (() => {
     ['cumulus',250,236,3.6,.82],['small',1130,74,2.7,.8],['wisp',1500,262,2.4,.75]],sunlit);
   const nightClouds=flock([['cumulus',1430,118,2.6,.9],['wisp',1060,262,1.7,.85],['small',700,92,2.1,.85],
     ['wisp',330,92,1.4,.7],['small',1560,268,1.9,.8]],moonlit);
+  const indigoClouds=nightClouds.map(([,...rest],i)=>[cloud(shapes[['cumulus','wisp','small','wisp','small'][i]],indigo),...rest]);
   function drift(d,list,t){
     for(const [sprite,start,top,speed,alpha] of list){
       const span=1774+sprite.width;
@@ -356,8 +371,13 @@ const cityMotion = (() => {
     }
     d.globalAlpha=1;
   }
-  const sun=[1010,172];
   let lastSky=-1;
+  // In the window view only the opening shows sky.
+  function opening(d){
+    d.save();
+    if(place!==0)return;
+    d.beginPath();d.moveTo(904,110);d.lineTo(1664,80);d.lineTo(1664,768);d.lineTo(904,768);d.clip();
+  }
   // By night a crescent takes the sun's place, on the same 4px grid.
   // The same stars every visit. They thin out towards the horizon and stay
   // faint on the left, where the station text sits.
@@ -365,7 +385,7 @@ const cityMotion = (() => {
   for(let i=1,seed=6;i<=150;i++){
     const next=()=>(seed=seed*16807%2147483647)/2147483647;
     const x=Math.round(next()*1770),y=Math.round(22+next()*400),keep=next(),glow=next(),phase=next()*6.28;
-    if(keep<y/520||Math.hypot(x-1010,y-172)<62)continue;
+    if(keep<y/520)continue;
     const quiet=x<680&&y>150;
     stars.push([x,y,glow>.86&&!quiet?3:2,(quiet?.3:.5)+.4*glow*(quiet?.4:1),phase,glow>.55]);
   }
@@ -376,12 +396,14 @@ const cityMotion = (() => {
     const step=Math.floor(t*6);
     if(step===lastSky||!outline.complete||!outline.naturalWidth)return;
     lastSky=step;
-    const d=sky2d,[x,y]=sun;
+    const d=sky2d,[x,y]=view.sun;
     d.clearRect(0,0,1774,887);
+    opening(d);
     const g=d.createRadialGradient(x,y,0,x,y,150);
     g.addColorStop(0,'rgba(255,236,196,.17)');g.addColorStop(.4,'rgba(190,214,214,.06)');g.addColorStop(1,'rgba(190,214,214,0)');
     d.fillStyle=g;d.fillRect(x-150,y-150,300,300);
     for(const [sx,sy,size,alpha,phase,twinkle] of stars){
+      if(Math.hypot(sx-x,sy-y)<62)continue;
       d.globalAlpha=alpha*(twinkle?.68+.32*Math.sin(t*(.7+phase*.12)+phase):1);
       d.fillStyle=phase>5?'#ffd9a0':phase<1.2?'#bfe0e4':'#fff4dc';
       d.fillRect(sx,sy,size,size);
@@ -394,7 +416,9 @@ const cityMotion = (() => {
       d.fillStyle=bite<8.9?'#cdbf9f':r>8&&u<0?'#fff8e4':'#ffedc8';
       d.fillRect(x+u*4-2,y+v*4-2,4,4);
     }
-    drift(d,nightClouds,t);
+    drift(d,view===skyline?nightClouds:indigoClouds,t);
+    d.restore();
+    if(view!==skyline)return; // the other plates cover the sky themselves
     d.globalCompositeOperation='destination-out';
     d.drawImage(outline,0,0,1774,887);
     d.globalCompositeOperation='source-over';
@@ -403,8 +427,15 @@ const cityMotion = (() => {
     const step=Math.floor(t*8);
     if(step===lastSky)return;
     lastSky=step;
-    const d=sky2d,[x,y]=sun;
+    const d=sky2d,[x,y]=view.sun;
     d.clearRect(0,0,1774,887);
+    opening(d);
+    if(place===0){
+      // Behind the window the page itself is a wall, so paint the sky here.
+      const air=d.createLinearGradient(0,60,0,480);
+      air.addColorStop(0,'#a6d7ea');air.addColorStop(.6,'#c9e6ec');air.addColorStop(1,'#fdeecb');
+      d.fillStyle=air;d.fillRect(880,50,820,740);
+    }
     const g=d.createRadialGradient(x,y,0,x,y,430);
     g.addColorStop(0,'rgba(255,243,196,.95)');g.addColorStop(.16,'rgba(255,236,176,.55)');
     g.addColorStop(.5,'rgba(255,236,190,.2)');g.addColorStop(1,'rgba(255,240,205,0)');
@@ -425,14 +456,93 @@ const cityMotion = (() => {
       d.fillRect(x+u*4-2,y+v*4-2,4,4);
     }
     drift(d,clouds,t);
+    d.restore();
   }
+  // Small pixel sprites on the plates' 2px grid.
+  function sprite(w,h,paint){
+    const el=document.createElement('canvas'),d=el.getContext('2d');
+    el.width=w;el.height=h;paint((color,x,y,a=1,b=1)=>{d.fillStyle=color;d.fillRect(x,y,a,b)});
+    return el;
+  }
+  const taxi=on=>sprite(44,32,p=>{
+    const body=on?'#f09a1c':'#f7bd2b',dark=on?'#a85a12':'#d1921a',lit=on?'#ffc65a':'#ffdc6b',glass=on?'#161b40':'#39505c';
+    p(on?'#ffd98a':'#fff3c4',16,0,12,4);p('#2a1c12',18,1,8,2);
+    p(body,10,4,24,2);p(dark,9,6,1,6);p(dark,34,6,1,6);
+    for(let y=6;y<13;y++){const o=Math.floor((12-y)/2);p(body,6+o,y,32-2*o,1);p(glass,9+o,y,26-2*o,1)}
+    p(on?'#2c3468':'#6f8a94',12,7,9,2);
+    p(lit,4,13,36,1);p(body,3,14,38,9);p(dark,3,22,38,2);
+    p(on?'#ff3b22':'#b8321f',4,15,7,4);p(on?'#ff3b22':'#b8321f',33,15,7,4);
+    if(on){p('#ffc0a0',6,16,3,2);p('#ffc0a0',35,16,3,2)}
+    p('#f3ead8',17,17,10,4);p('#33363f',18,18,8,2);
+    p(on?'#15131f':'#4b4f52',3,24,38,3);p('#0b0c16',5,27,7,4);p('#0b0c16',32,27,7,4);
+  });
+  const taxis=[taxi(true),taxi(false)];
+  // A cat seen from behind. The lamp light catches its left side.
+  const catShape=(x,y)=>{
+    const oval=(a,b,r,s)=>((x-a)/r)**2+((y-b)/s)**2<=1;
+    return oval(19,39,12.5,15)||oval(16.5,26,8.5,10)||oval(14.5,14,8,7)||y>43&&y<53&&x>7&&x<31
+      ||y>=1&&y<12&&(Math.abs(x-9)<=(y-1)*.42||Math.abs(x-20)<=(y-1)*.42);
+  };
+  const cat=on=>sprite(36,54,p=>{
+    for(let y=0;y<54;y++)for(let x=0;x<36;x++){
+      if(!catShape(x,y))continue;
+      const rim=!catShape(x-1,y),back=!catShape(x+1,y),top=!catShape(x,y-1);
+      p(rim?(on?'#e8893c':'#8a7263'):top?(on?'#7a4636':'#6f5d53'):back?(on?'#1d2150':'#463b39'):on?'#070817':'#2b2527',x,y);
+    }
+  });
+  const cats=[cat(true),cat(false)];
+  function windowsill(t){
+    // Steam: a few slow curls that thin out as they climb.
+    for(let i=0;i<3;i++)for(let k=0;k<26;k++){
+      const u=k/26,x=1326+i*9+(3+15*u)*Math.sin(u*5.2+i*2.1-t*(.75+i*.12)),y=694-k*5;
+      const a=Math.sin(Math.PI*Math.min(1,u*1.12))*(.55+.45*Math.sin(u*7-t*1.1+i*1.9));
+      if(a<=.04)continue;
+      c.globalAlpha=a*(day?.62:.34);c.fillStyle=day?'#ffffff':'#ffe6cf';
+      c.fillRect(Math.round(x/2)*2,y,u>.55?6:4,4);
+    }
+    c.globalAlpha=1;
+  }
+  function road(t){
+    // Driving ahead of us, easing a little nearer and further away.
+    const z=.335+.035*Math.sin(t*.21),s=2.3*z/.335,w=44*s,h=32*s;
+    const x=1180-10*z/.335+9*Math.sin(t*.13),y=650+244*z+Math.round(Math.sin(t*9)*.6);
+    c.globalAlpha=day?.28:.55;c.fillStyle=day?'#39434a':'#03041a';c.fillRect(x-w*.47,y-5,w*.94,8);
+    if(!day){
+      for(const side of [-1,1])for(let k=0;k<20;k++){
+        const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+side));
+        c.globalAlpha=.75*(1-k/20);c.fillStyle=k%3?'#c4231b':'#ff5638';
+        c.fillRect(x+side*w*.36-wide,y+4+k*4,wide*2,2);
+      }
+    }
+    c.globalAlpha=1;c.imageSmoothingEnabled=false;
+    c.drawImage(taxis[day?1:0],Math.round(x-w/2),Math.round(y-h),Math.round(w),Math.round(h));
+    c.imageSmoothingEnabled=true;
+  }
+  function rooftop(t){
+    const x=1236,ledge=698;
+    // The tail hangs over the edge and swings now and then.
+    const swing=Math.sin(t*1.15)*(.45+.55*Math.sin(t*.19)**2);
+    for(let k=0;k<24;k++){
+      const u=k/23,tx=x+56+12*Math.sin(u*2.4)+swing*20*u*u-(u>.72?(u-.72)*52:0),ty=ledge-10+k*3.1-(u>.8?(u-.8)*46:0);
+      const px=Math.round(tx/2)*2,py=Math.round(ty/2)*2;
+      c.fillStyle=day?'#8a7263':'#c9712f';c.fillRect(px-2,py,2,4);
+      c.fillStyle=day?'#2b2527':'#070817';c.fillRect(px,py,7,5);
+    }
+    c.imageSmoothingEnabled=false;
+    c.drawImage(cats[day?1:0],x,ledge-106,72,108);
+    c.imageSmoothingEnabled=true;
+    // An ear flicks every few seconds.
+    if(t%6.5>6.28&&!reduce.matches){c.fillStyle=day?'#2b2527':'#070817';c.fillRect(x+44,ledge-104,6,4)}
+  }
+  const stage={0:windowsill,1:road,3:rooftop};
   let frame=0,last=null,elapsed=0;
   function update(now){
     if(last===null||now-last>=1000/32){
       if(last!==null)elapsed+=Math.min(now-last,100)/1000;
       last=now;
       (day?daySky:nightSky)(elapsed);
-      windows(elapsed);apartment(elapsed);traffic(elapsed);sky(elapsed,now);
+      if(view===skyline){windows(elapsed);apartment(elapsed);traffic(elapsed);sky(elapsed,now)}
+      else{c.clearRect(0,0,1774,887);stage[place](elapsed);waves(now)}
     }
     frame=requestAnimationFrame(update);
   }
@@ -443,18 +553,29 @@ const cityMotion = (() => {
     c.clearRect(0,0,canvas.width,canvas.height);
     lastSky=-1;
     (day?daySky:nightSky)(elapsed);
+    if(view!==skyline)stage[place](elapsed);
     if(reduce.matches)return;
-    for(const room of [...rooms,desk,kitchen])paintRoom(room,room.shade);
-    for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
+    if(view===skyline)for(const room of [...rooms,desk,kitchen])paintRoom(room,room.shade);
+    if(view===skyline)for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
     frame=requestAnimationFrame(update);
   }
   outline.addEventListener('load',()=>{if(!day){lastSky=-1;nightSky(elapsed)}});
   reduce.addEventListener('change',sync);
   document.addEventListener('visibilitychange',sync);
+  // Fetch the other views once the page is up, so tuning never shows a gap.
+  const plates=[...document.querySelectorAll('.panorama .scene')];
+  const fetchViews=()=>{for(const img of plates)if((img.dataset.time==='day')===day)img.loading='eager'};
+  if(document.readyState==='complete')fetchViews();else addEventListener('load',fetchViews);
   sync();
   return {
     clock,afterHours,morse,
-    daylight(on){if(on!==day){day=on;sync()}},
+    daylight(on){if(on!==day){day=on;sync();fetchViews()}},
+    scene(n){
+      if(n===place)return;
+      const tuned=signal,code=codeStart;
+      place=n;view=views[n]||skyline;sync();
+      signal=tuned;codeStart=code; // a station change announces itself first
+    },
     transmit(){
       codeStart=-1;
       if(!reduce.matches&&!document.hidden)signal=performance.now();

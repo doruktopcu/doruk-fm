@@ -16,7 +16,17 @@
 }
 [data-theme=light] :is(#reader,dialog){--soft:#435862;--rule:#12313a38;--tone:#913c0d;--surface:rgb(var(--veil))}
 [data-theme=light] .panorama{background:linear-gradient(#a6d7ea,#c9e6ec 34%,#fdeecb 64%,var(--base))}
+[data-theme=light] body[data-i="0"] .panorama{background:linear-gradient(var(--wall) 92%,var(--base))}
 [data-theme=light] .led,[data-theme=light] #needle{box-shadow:none}
+:root{--wall:#f5ecdc}
+/* Each station has its own view. Research and 100.6 keep the skyline plates;
+   the rest are .scene images with a clear sky, drawn over #sky. */
+.panorama .plate.scene{display:none}
+:root:not([data-theme=light]) body[data-i="0"] .scene[data-scene="0"][data-time=night],:root:not([data-theme=light]) body[data-i="1"] .scene[data-scene="1"][data-time=night],:root:not([data-theme=light]) body[data-i="3"] .scene[data-scene="3"][data-time=night],
+[data-theme=light] body[data-i="0"] .scene[data-scene="0"][data-time=day],[data-theme=light] body[data-i="1"] .scene[data-scene="1"][data-time=day],[data-theme=light] body[data-i="3"] .scene[data-scene="3"][data-time=day]{display:block}
+:root body:is([data-i="0"],[data-i="1"],[data-i="3"]) .panorama :is(.dusk,img.day){display:none}
+:root:not([data-theme=light]) body:is([data-i="0"],[data-i="1"],[data-i="3"]){--base:#04051a;--veil:4 5 26}
+[data-theme=light] body[data-i="0"]{--veil:250 243 230}
 :root:not([data-theme=light]) .day,:root[data-theme=light] .dusk{display:none}
 *{box-sizing:border-box}
 body{margin:0;background:var(--base);color:var(--ink);font:400 1rem/1.4 var(--sans);-webkit-font-smoothing:antialiased}
@@ -137,13 +147,16 @@ footer{position:relative;margin:0 var(--edge);display:flex;flex-direction:column
  .preset{font-size:.92rem}.preset span{font-size:.86em}
  #rail{height:1.85rem;margin-bottom:.2rem}
 }
+/* Keep the window frame clear of the text above it. */
+@media(max-width:900px) and (orientation:portrait){body[data-i="0"]:not(.expanded) .panorama .plate{height:53%}}
+@media(max-width:900px) and (orientation:portrait) and (max-height:730px){body[data-i="0"]:not(.expanded) .panorama .plate{height:47%}}
 @media(max-width:359px){
  .preset{font-size:.8125rem;letter-spacing:-.03em}
  nav{gap:.7rem}
  .panorama .plate{height:49%}
  .info{margin-top:1.6svh}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}#night{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}body:is([data-i="2"],[data-i="4"]) #night{display:none}}
 
 /* The skyline and receiver stay in place when a station is opened. */
 #find svg,#contrast svg{width:1.35em;height:1.35em}

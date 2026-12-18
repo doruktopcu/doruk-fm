@@ -40,6 +40,7 @@
     const s=stationData[current];
     document.documentElement.lang=t('en','tr');
     document.body.dataset.i=current;
+    cityMotion.scene(current);
     reader.setLanguage(lang);
     $('lang').textContent=t('TR','EN');$('lang').setAttribute('aria-label',t('Türkçe','English'));
     $('freq').textContent=freqs[current]+' MHz';
