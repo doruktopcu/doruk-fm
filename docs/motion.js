@@ -1,0 +1,463 @@
+// Draw in the image's own pixel space. Both layers share the same CSS crop.
+const cityMotion = (() => {
+  const canvas = document.getElementById('night');
+  const c = canvas.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  if (!c) return { transmit(){}, clock(){}, afterHours(){}, morse(){}, daylight(){} };
+  let day=false;
+  const clamp = n => Math.min(1, Math.max(0,n));
+  function smooth(n){
+    n=clamp(n);
+    return n*n*(3-2*n);
+  }
+
+  // These are actual panes. Lowering a shade reveals the ambient blue of
+  // the building. Raising it restores the original light, curtains and all.
+  const flats = [
+    [[1178,738,11,10]], [[351,746,5,8],[358,746,6,8]],
+    [[1273,611,10,5]], [[678,702,8,9]], [[1239,689,6,8],[1248,689,8,7]],
+    [[214,760,7,10],[222,760,8,10]], [[1087,752,11,10]],
+    [[579,618,8,4]], [[1395,729,10,9]], [[959,656,7,7],[968,657,8,5]],
+    [[545,710,9,8]], [[1162,633,11,5]], [[1545,654,8,6]],
+    [[248,654,9,6]], [[1280,720,12,10]], [[1648,667,7,7]],
+    [[38,730,7,8],[47,730,6,8]], [[839,718,7,7]], [[1322,707,4,6]],
+    [[1129,718,7,8]], [[1673,762,7,9]], [[570,692,9,7]],
+    [[1219,632,6,6],[1227,632,7,6]], [[995,645,9,6]],
+    [[380,653,6,6]], [[1319,632,12,6]], [[1067,689,13,7]]
+  ];
+  const rooms = flats.map((panes,i)=>({
+    panes, shade: i%3===0 || i===4 || i===14 ? 1 : 0,
+    depth: .88+.09*Math.random(), start: -1, duration: 0
+  }));
+  let queue=rooms.slice(), nextSwitch=1.25, previousRoom;
+  function paintRoom(room, amount){
+    if(day)return; // no lamps to switch in daylight
+    c.globalAlpha=room.depth*amount;
+    c.fillStyle='#031721';
+    for(const [x,y,w,h] of room.panes){
+      c.clearRect(x-1,y-1,w+2,h+2);
+      if(amount>0)c.fillRect(x-.55,y-.42,w+1.1,h+.85);
+    }
+    c.globalAlpha=1;
+  }
+  function windows(t){
+    if(t>=nextSwitch){
+      if(!queue.length){
+        queue=rooms.slice();
+        for(let i=queue.length-1;i>0;i--){
+          const j=Math.floor(Math.random()*(i+1));
+          [queue[i],queue[j]]=[queue[j],queue[i]];
+        }
+        if(queue[0]===previousRoom)queue.reverse();
+      }
+      const room=queue.shift();
+      room.start=t;
+      room.duration=(room.shade ? .43 : .61)+Math.random()*.25;
+      previousRoom=room;
+      nextSwitch=t+1.42+Math.random()*1.78;
+    }
+    for(const room of rooms){
+      if(room.start<0)continue;
+      const u=(t-room.start)/room.duration;
+      paintRoom(room,room.shade ? 1-smooth(u) : smooth(u));
+      if(u>=1){room.shade=1-room.shade;room.start=-1}
+    }
+  }
+
+  // Sparse foreground lights on the Ankara clock. Neighbours retire one
+  // at a time, starting at 21:45, and return between 04:45 and 07:00.
+  const lateFlats=[
+    [245,798,10,8],[637,795,6,9],[1076,638,4,4],[588,777,5,6],[422,785,5,7],[1144,614,4,5],
+    [26,675,5,4],[886,669,4,4],[533,730,7,6],[1715,758,4,9],[533,745,9,10],[1216,689,9,7],
+    [1089,689,4,7],[1121,633,5,5],[831,676,5,5],[290,680,4,6],[1322,719,4,5],[1154,642,5,6],
+    [326,673,4,5],[515,728,6,8],[1193,620,7,4],[1312,689,4,7],[56,675,6,4],[960,701,5,5],
+    [1060,638,4,5],[752,705,7,5],[351,766,5,9],[200,689,4,4],[1224,718,6,9],[779,684,7,6],
+    [620,776,6,9],[1167,614,5,4],[1042,638,4,6],[986,790,4,6],[1593,769,7,10],[1570,771,4,8],
+    [742,638,4,4],[471,710,4,6],[1312,707,4,5],[653,794,12,10],[722,733,5,8],[1220,623,4,4],
+    [96,749,5,9],[653,775,5,9],[634,689,6,6],[154,680,4,4],[1223,758,6,9],[903,656,4,4],
+    [737,705,8,5],[588,795,10,9],[422,766,5,8],[187,761,5,7],[768,733,6,9],[1058,775,4,5],
+    [468,675,5,5],[839,752,6,8],[181,688,5,5],[45,648,4,4],[142,748,8,8],[278,655,4,4],
+    [245,779,4,8],[653,704,4,6],[389,672,4,4],[372,654,4,4],[736,750,12,10],[1048,656,4,4],
+    [62,748,12,10],[415,673,4,5],[354,681,4,5],[1646,744,5,8],[954,768,8,10],[1646,782,4,9],
+    [1204,633,4,6],[1064,731,5,10],[1178,718,6,9],[1352,769,7,7],[1224,738,6,9],[236,689,7,4]
+  ].map(pane=>({panes:[pane],depth:.92}));
+  let nightCount=0;
+  function clock(h,m){
+    const minutes=h*60+m;
+    const local=minutes<720?minutes+1440:minutes;
+    const night=smooth((local-1305)/335)*(1-smooth((local-1725)/135));
+    const count=Math.round(night*lateFlats.length);
+    if(!reduce.matches&&!document.hidden){
+      for(let i=Math.min(count,nightCount);i<Math.max(count,nightCount);i++){
+        paintRoom(lateFlats[i],i<count?1:0);
+      }
+    }
+    nightCount=count;
+  }
+
+  // Two rooms on the same floor below Atakule. Switch the new room on
+  // first. A quick retune can reverse the sequence from either point.
+  const kitchen={panes:[[1282,768,14,10]],depth:.96,shade:0};
+  const desk={panes:[[1310,768,14,11]],depth:.96,shade:1};
+  let working=false,change=null;
+  function afterHours(on){
+    if(working===on)return;
+    working=on;
+    change={t:elapsed,desk:desk.shade,kitchen:kitchen.shade};
+  }
+  function apartment(t){
+    if(!change)return;
+    const dt=t-change.t;
+    const lamp=smooth((dt-.18)/.36);
+    const leaving=smooth((dt-1.32)/.53);
+    desk.shade=working?change.desk*(1-lamp):change.desk+(1-change.desk)*leaving;
+    kitchen.shade=working?change.kitchen+(1-change.kitchen)*leaving:change.kitchen*(1-lamp);
+    paintRoom(desk,desk.shade);
+    paintRoom(kitchen,kitchen.shade);
+    if(dt>=1.85)change=null;
+  }
+
+  // Both carriageways are traced from the hills towards the foreground.
+  // Integrate travel time once, accounting for perspective and foreshortening.
+  function lane(x,y,curves){
+    let time=0;
+    const samples=[{x,y,time}];
+    for(const [ax,ay,bx,by,ex,ey] of curves){
+      const sx=x, sy=y;
+      for(let i=1;i<=128;i++){
+        const u=i/128,v=1-u;
+        const nx=v*v*v*sx+3*v*v*u*ax+3*v*u*u*bx+u*u*u*ex;
+        const ny=v*v*v*sy+3*v*v*u*ay+3*v*u*u*by+u*u*u*ey;
+        const speed=14+22*smooth((ny-465)/256);
+        time+=Math.hypot(nx-x,(ny-y)*1.85)/speed;
+        x=nx;y=ny;
+        samples.push({x,y,time});
+      }
+    }
+    return {samples,time};
+  }
+  const inbound=lane(1615,476,[
+    [1651,481,1680,485,1639,492],[1619,496,1566,501,1566,510],
+    [1566,520,1648,532,1673,545],[1690,551,1699,556,1699,562],
+    [1699,582,1624,600,1578,609],[1527,618,1423,632,1423,656],
+    [1423,681,1552,700,1628,722]
+  ]);
+  const outbound=lane(1615,477,[
+    [1655,483,1686,486,1641,494],[1619,498,1573,504,1573,510],
+    [1573,517,1654,531,1680,544],[1698,551,1709,557,1709,562],
+    [1709,585,1626,605,1581,613],[1534,623,1438,637,1438,656],
+    [1438,676,1559,697,1657,718]
+  ]);
+  function position(route,time){
+    const path=route.samples;
+    let low=0,high=path.length-1;
+    while(high-low>1){
+      const i=(low+high)>>1;
+      if(path[i].time<=time)low=i;else high=i;
+    }
+    const a=path[low],b=path[high],f=(time-a.time)/(b.time-a.time);
+    const dx=b.x-a.x,dy=b.y-a.y;
+    return [a.x+f*dx,a.y+f*dy,Math.atan2(1.85*dy,dx)];
+  }
+  function halo(x,y,r,rgb,alpha){
+    if(day)alpha*=.3; // lamps barely show by day
+    const g=c.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,'rgba('+rgb+','+alpha+')');
+    g.addColorStop(.35,'rgba('+rgb+','+(alpha*.47)+')');
+    g.addColorStop(1,'rgba('+rgb+',0)');
+    c.fillStyle=g;
+    c.fillRect(x-r,y-r,2*r,2*r);
+  }
+  const previousCars=[];
+  function vehicle(route,t,offset,coming,bus=false,pullingIn=0){
+    const u=((t/route.time+offset)%1);
+    const [x,y,heading]=position(route,(coming?u:1-u)*route.time);
+    const depth=smooth((y-465)/250);
+    const size=.39+.61*depth;
+    let visibility=smooth(Math.min(u,1-u)*28);
+    // Trailing branches and rooftops briefly mask the nearest stretch.
+    if(y>682){
+      visibility*=smooth((Math.abs(x-1517)-3.8)/5)*smooth((Math.abs(x-1571)-6)/5);
+    }
+    if(visibility<=0)return;
+    previousCars.push([Math.floor(x),Math.floor(y)]);
+    c.save();
+    c.translate(x,y-pullingIn*1.35);
+    c.scale(size,size*.54);
+    c.rotate(heading);
+    c.globalAlpha=visibility*(.55+.45*depth);
+    // A glimpse of dark bodywork separates headlamps from the road's
+    // already bright, continuous amber lines.
+    if(bus){
+      // A blue dolmuş, a pale roof and a narrow row of lit passenger windows.
+      c.fillStyle='#062437';c.fillRect(-9,-4.2,18,8.4);
+      c.fillStyle='#30758c';c.fillRect(-8,-3.4,15,5.8);
+      c.fillStyle='#88a8a8';c.fillRect(-7.8,-3.4,14,2.9);
+      c.fillStyle=day?'#dfe8e2':'#ffcf87';
+      for(let i=-6;i<6;i+=3)c.fillRect(i,.5,1.85,1.9);
+      if(!day){c.fillStyle='#fff0be';c.fillRect(-9,.2,1.7,2.4)}
+      c.translate(4.1,0);
+    }else{
+      c.fillStyle='rgba(5,22,32,.72)';
+      c.fillRect(-4.25,-2.6,8.5,5.2);
+      c.fillStyle='rgba(50,62,67,.9)';
+      c.fillRect(-2.6,-1.65,3.5,3.3);
+    }
+    if(day){
+      // Windscreen only: headlamps and tail lamps are off.
+      if(!bus){c.fillStyle='#dfe8e2';c.fillRect(.6,-1.5,1.3,3)}
+      c.restore();
+      return;
+    }
+    const tint=coming?'255,229,170':'255,53,18';
+    halo(3.6,0,bus?10+pullingIn*3:11,tint,coming?.75:.89);
+    c.fillStyle=coming?'#fffef1':'#ff4222';
+    for(const side of [-1,1]){
+      c.fillRect(2.45,side*1.8-1.15,3.4,2.3);
+      c.fillStyle=coming?'#fffef1':'#ff7350';
+      c.fillRect(3.22,side*1.8-.7,1.8,1.4);
+      c.fillStyle=coming?'#fffef1':'#ff4222';
+    }
+    c.restore();
+  }
+  function dolmus(t){
+    // Run in the longer gap between outbound cars. The timetable is tied to
+    // that lane so the following car never passes through the parked van.
+    const dt=t%(4*outbound.time)-14;
+    const braking=1.2, dwell=3.2;
+    const arrival=outbound.time*.14;  // lamp at (1475,657)
+    let travel=arrival;
+    if(dt<0)travel+=dt<-braking?dt+braking/2:-dt*dt/(2*braking);
+    if(dt>dwell){
+      const d=dt-dwell;
+      travel+=d<braking?d*d/(2*braking):d-braking/2;
+    }
+    if(travel<=0||travel>=outbound.time)return;
+    const pullOver=smooth((dt+braking)/braking)*(1-smooth((dt-dwell)/braking));
+    vehicle(outbound,travel,0,false,true,pullOver);
+  }
+  function traffic(t){
+    // Clear the last set of lamps before drawing either lane.
+    for(const [x,y] of previousCars)c.clearRect(x-22,y-15,45,31);
+    previousCars.length=0;
+    for(const f of [.07,.37,.58,.80])vehicle(inbound,t,f,true);
+    for(const f of [.12,.33,.53,.88])vehicle(outbound,t,f,false);
+    dolmus(t);
+  }
+
+  // Antenna tip in the original artwork. The beacon only transmits on tune.
+  let signal=-1,codeStart=-1;
+  function morse(){
+    if(!reduce.matches&&!document.hidden)codeStart=performance.now();
+  }
+  function waves(now){
+    if(signal<0&&codeStart<0)return;
+    c.clearRect(1196,88,264,261);
+    if(codeStart>=0){
+      const t=(now-codeStart)/1000;
+      for(const [at,duration] of plateCode){
+        if(t<at||t>at+duration)continue;
+        const glow=smooth((t-at)/.036)*smooth((at+duration-t)/.054);
+        if(day){
+          c.globalAlpha=glow;c.fillStyle='#b3260b';
+          c.beginPath();c.arc(1328,219,8,0,2*Math.PI);c.fill();
+          c.globalAlpha=1;
+          continue;
+        }
+        halo(1328,219,15,'255,80,12',.67*glow);
+        halo(1328,219,5,'255,232,149',glow);
+      }
+      if(t>plateCode.at(-1)[0]+plateCode.at(-1)[1])codeStart=-1;
+    }
+    if(signal<0)return;
+    const seconds=Math.max(0,(now-signal)/1000);
+    if(seconds>=2.42){signal=-1;return}
+    c.save();
+    c.translate(1327.9,218.8);
+    if(seconds<.85)halo(0,0,19,'255,102,34',.52*Math.sin(Math.PI*seconds/.85));
+    for(let i=0;i<3;i++){
+      const p=(seconds-i*.34)/1.74;
+      if(p<=0||p>=1)continue;
+      const radius=9+115*(1-Math.pow(1-p,1.22));
+      const extent=radius*.76;
+      const light=c.createLinearGradient(0,-extent,0,extent);
+      light.addColorStop(0,'rgba(255,171,83,0)');
+      light.addColorStop(.5,day?'#a1400c':'#ffc279');
+      light.addColorStop(1,'rgba(255,171,83,0)');
+      c.globalAlpha=.59*smooth(p/.16)*(1-smooth((p-.16)/.84));
+      c.lineWidth=1.75-.65*p;
+      c.strokeStyle=light;
+      for(const angle of [0,Math.PI]){
+        c.beginPath();c.arc(0,0,radius,angle-.88,angle+.88);c.stroke();
+      }
+    }
+    c.restore();
+  }
+  // Far above the ridge, two tiny navigation lights and a soft strobe.
+  // Erase before drawing the beacon so a crossing never cuts into an arc.
+  let nextFlight=30+Math.random()*12, plane=null;
+  function sky(t,now){
+    if(plane)c.clearRect(plane[0]-10,plane[1]-9,21,19);
+    plane=null;
+    waves(now);
+    const dt=t-nextFlight;
+    if(dt<0)return;
+    if(dt>36){nextFlight=t+135+Math.random()*60;return}
+    const x=1790-29*dt,y=95+2.15*dt;
+    plane=[Math.floor(x),Math.floor(y)];
+    const pulse=Math.pow(Math.max(0,Math.cos(2*Math.PI*dt/1.38)),24);
+    c.save();
+    c.globalAlpha=smooth(dt/3)*smooth((36-dt)/7)*.85;
+    halo(x+2.8,y+1.2,3.2,'254,82,46',.77);
+    halo(x-2.8,y-1,2.9,'160,216,209',.7);
+    halo(x,y,6,'255,239,217',pulse*.67);
+    c.fillStyle=day?'#435862':'rgba(255,241,210,'+(.26+.7*pulse)+')';
+    c.fillRect(x-1,y-.8,2,1.6);
+    c.restore();
+  }
+  // Daylight: a sun and slow clouds on their own canvas, behind the hills.
+  // Clouds are built from 4px blocks to sit with the pixel artwork.
+  const sky2d=document.getElementById('sky').getContext('2d');
+  const sunlit=['#ffffff','#f8fbf8','#dfecef','#c3dbe6'],moonlit=['#34525f','#1b3542','#142b37','#0e222d'];
+  function cloud(puffs,[rim,body,shade,base]=sunlit){
+    const s=4,el=document.createElement('canvas'),d=el.getContext('2d');
+    const w=Math.max(...puffs.map(p=>p[0]+p[2]))+1,h=Math.max(...puffs.map(p=>p[1]))+1;
+    el.width=w*s;el.height=h*s;
+    // A flat base, tucked in at both ends.
+    const inside=(x,y)=>{
+      const tuck=Math.max(0,y-h+4)*2;
+      return y<h&&x>=tuck+1&&x<w-tuck-1&&puffs.some(([a,b,r])=>(x-a)**2+((Math.min(y,b)-b)*1.15)**2<r*r);
+    };
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      if(!inside(x,y))continue;
+      const edge=!inside(x,y-1)||!inside(x+1,y-1);
+      const low=y/h+((x+y)%2)*.07;
+      d.fillStyle=edge?rim:low>.86?base:low>.68?shade:body;
+      d.fillRect(x*s,y*s,s,s);
+    }
+    return el;
+  }
+  const shapes={
+    cumulus:[[9,15,8],[20,11,10],[33,9,9],[44,13,8],[54,16,6],[28,17,9]],
+    small:[[6,9,5],[14,7,7],[24,9,6],[31,11,4]],
+    wisp:[[8,8,6],[17,7,7],[27,6,6],[37,8,7],[47,9,5]]
+  };
+  // shape, start x, y, pixels per second, opacity
+  const flock=(list,tones)=>list.map(([shape,...rest])=>[cloud(shapes[shape],tones),...rest]);
+  const clouds=flock([['wisp',120,62,2.2,.7],['cumulus',1440,92,4.2,.96],['small',640,196,3.1,.9],
+    ['cumulus',250,236,3.6,.82],['small',1130,74,2.7,.8],['wisp',1500,262,2.4,.75]],sunlit);
+  const nightClouds=flock([['cumulus',1430,118,2.6,.9],['wisp',1060,262,1.7,.85],['small',700,92,2.1,.85],
+    ['wisp',330,92,1.4,.7],['small',1560,268,1.9,.8]],moonlit);
+  function drift(d,list,t){
+    for(const [sprite,start,top,speed,alpha] of list){
+      const span=1774+sprite.width;
+      d.globalAlpha=alpha;
+      d.drawImage(sprite,Math.round((start+t*speed+sprite.width)%span-sprite.width),top);
+    }
+    d.globalAlpha=1;
+  }
+  const sun=[1010,172];
+  let lastSky=-1;
+  // By night a crescent takes the sun's place, on the same 4px grid.
+  // The same stars every visit. They thin out towards the horizon and stay
+  // faint on the left, where the station text sits.
+  const stars=[];
+  for(let i=1,seed=6;i<=150;i++){
+    const next=()=>(seed=seed*16807%2147483647)/2147483647;
+    const x=Math.round(next()*1770),y=Math.round(22+next()*400),keep=next(),glow=next(),phase=next()*6.28;
+    if(keep<y/520||Math.hypot(x-1010,y-172)<62)continue;
+    const quiet=x<680&&y>150;
+    stars.push([x,y,glow>.86&&!quiet?3:2,(quiet?.3:.5)+.4*glow*(quiet?.4:1),phase,glow>.55]);
+  }
+  // The daylight plate has a clear sky, so its outline also cuts the night
+  // clouds and stars away from Atakule and the hills.
+  const outline=document.querySelector('.panorama img.day');
+  function nightSky(t){
+    const step=Math.floor(t*6);
+    if(step===lastSky||!outline.complete||!outline.naturalWidth)return;
+    lastSky=step;
+    const d=sky2d,[x,y]=sun;
+    d.clearRect(0,0,1774,887);
+    const g=d.createRadialGradient(x,y,0,x,y,150);
+    g.addColorStop(0,'rgba(255,236,196,.17)');g.addColorStop(.4,'rgba(190,214,214,.06)');g.addColorStop(1,'rgba(190,214,214,0)');
+    d.fillStyle=g;d.fillRect(x-150,y-150,300,300);
+    for(const [sx,sy,size,alpha,phase,twinkle] of stars){
+      d.globalAlpha=alpha*(twinkle?.68+.32*Math.sin(t*(.7+phase*.12)+phase):1);
+      d.fillStyle=phase>5?'#ffd9a0':phase<1.2?'#bfe0e4':'#fff4dc';
+      d.fillRect(sx,sy,size,size);
+      if(size===3){d.globalAlpha*=.4;d.fillRect(sx-2,sy+1,7,1);d.fillRect(sx+1,sy-2,1,7)}
+    }
+    d.globalAlpha=1;
+    for(let v=-9;v<=9;v++)for(let u=-9;u<=9;u++){
+      const r=Math.hypot(u,v),bite=Math.hypot(u-4.2,v+1.8);
+      if(r>8.7||bite<7.9)continue;
+      d.fillStyle=bite<8.9?'#cdbf9f':r>8&&u<0?'#fff8e4':'#ffedc8';
+      d.fillRect(x+u*4-2,y+v*4-2,4,4);
+    }
+    drift(d,nightClouds,t);
+    d.globalCompositeOperation='destination-out';
+    d.drawImage(outline,0,0,1774,887);
+    d.globalCompositeOperation='source-over';
+  }
+  function daySky(t){
+    const step=Math.floor(t*8);
+    if(step===lastSky)return;
+    lastSky=step;
+    const d=sky2d,[x,y]=sun;
+    d.clearRect(0,0,1774,887);
+    const g=d.createRadialGradient(x,y,0,x,y,430);
+    g.addColorStop(0,'rgba(255,243,196,.95)');g.addColorStop(.16,'rgba(255,236,176,.55)');
+    g.addColorStop(.5,'rgba(255,236,190,.2)');g.addColorStop(1,'rgba(255,240,205,0)');
+    d.fillStyle=g;d.fillRect(x-430,y-172,860,602);
+    // Broad shafts that lean and breathe very slowly.
+    for(let i=0;i<9;i++){
+      const a=.18+i*.35+.03*Math.sin(t*.11+i),spread=.045+.02*(i%3);
+      const shaft=d.createRadialGradient(x,y,40,x,y,620);
+      shaft.addColorStop(0,'rgba(255,246,208,'+(.34+.07*Math.sin(t*.23+i*1.7))+')');shaft.addColorStop(1,'rgba(255,246,208,0)');
+      d.fillStyle=shaft;d.beginPath();d.moveTo(x,y);
+      d.lineTo(x+620*Math.cos(a-spread),y+620*Math.sin(a-spread));
+      d.lineTo(x+620*Math.cos(a+spread),y+620*Math.sin(a+spread));d.fill();
+    }
+    for(let v=-11;v<=11;v++)for(let u=-11;u<=11;u++){
+      const r=Math.hypot(u,v);
+      if(r>11)continue;
+      d.fillStyle=r>9.6?'#ffe08a':'#fff6cf';
+      d.fillRect(x+u*4-2,y+v*4-2,4,4);
+    }
+    drift(d,clouds,t);
+  }
+  let frame=0,last=null,elapsed=0;
+  function update(now){
+    if(last===null||now-last>=1000/32){
+      if(last!==null)elapsed+=Math.min(now-last,100)/1000;
+      last=now;
+      (day?daySky:nightSky)(elapsed);
+      windows(elapsed);apartment(elapsed);traffic(elapsed);sky(elapsed,now);
+    }
+    frame=requestAnimationFrame(update);
+  }
+  function sync(){
+    cancelAnimationFrame(frame);
+    signal=codeStart=-1;last=null;plane=null;
+    if(document.hidden)return;
+    c.clearRect(0,0,canvas.width,canvas.height);
+    lastSky=-1;
+    (day?daySky:nightSky)(elapsed);
+    if(reduce.matches)return;
+    for(const room of [...rooms,desk,kitchen])paintRoom(room,room.shade);
+    for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
+    frame=requestAnimationFrame(update);
+  }
+  outline.addEventListener('load',()=>{if(!day){lastSky=-1;nightSky(elapsed)}});
+  reduce.addEventListener('change',sync);
+  document.addEventListener('visibilitychange',sync);
+  sync();
+  return {
+    clock,afterHours,morse,
+    daylight(on){if(on!==day){day=on;sync()}},
+    transmit(){
+      codeStart=-1;
+      if(!reduce.matches&&!document.hidden)signal=performance.now();
+    }
+  };
+})();

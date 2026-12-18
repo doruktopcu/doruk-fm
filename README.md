@@ -1,0 +1,21 @@
+# Doruk FM
+
+Doruk Topcu's CV as a radio dial over Ankara, in English and Turkish.
+
+Plain HTML, CSS and JavaScript with no dependencies or build step. The site lives in `docs/`.
+
+| To change | Edit |
+| --- | --- |
+| Greeting and stations | `docs/stations.js` |
+| Work, education, paper, projects, skills, certificates, links | `docs/catalog.js` |
+| Inner page layout and summary lines | `docs/reader.js` |
+| Colours, both themes | `docs/main.css` (variables at the top) |
+| Page title, description, structured data | `docs/index.html` |
+
+Text pairs are always English first, then Turkish.
+
+Preview: `python3 -m http.server 8000 --directory docs`
+
+Optional single-file copy: `python3 tools/preview.py` writes `Doruk-FM.html`.
+
+Font licences are in `docs/font-licenses.txt`.
