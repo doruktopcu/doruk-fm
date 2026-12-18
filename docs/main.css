@@ -20,10 +20,11 @@
 [data-theme=light] .led,[data-theme=light] #needle{box-shadow:none}
 :root{--wall:#f5ecdc}
 /* Each station has its own view. Research and 100.6 keep the skyline plates;
-   the rest are .scene images with a clear sky, drawn over #sky. */
+   the rest are .scene images with a clear sky, drawn over #sky. Scene 2 is
+   only Hacettepe, laid over the skyline. */
 .panorama .plate.scene{display:none}
-:root:not([data-theme=light]) body[data-i="0"] .scene[data-scene="0"][data-time=night],:root:not([data-theme=light]) body[data-i="1"] .scene[data-scene="1"][data-time=night],:root:not([data-theme=light]) body[data-i="3"] .scene[data-scene="3"][data-time=night],
-[data-theme=light] body[data-i="0"] .scene[data-scene="0"][data-time=day],[data-theme=light] body[data-i="1"] .scene[data-scene="1"][data-time=day],[data-theme=light] body[data-i="3"] .scene[data-scene="3"][data-time=day]{display:block}
+:root:not([data-theme=light]) body[data-i="0"] .scene[data-scene="0"][data-time=night],:root:not([data-theme=light]) body[data-i="1"] .scene[data-scene="1"][data-time=night],:root:not([data-theme=light]) body[data-i="3"] .scene[data-scene="3"][data-time=night],:root:not([data-theme=light]) body:is([data-i="2"],[data-i="4"]) .scene[data-scene="2"][data-time=night],
+[data-theme=light] body[data-i="0"] .scene[data-scene="0"][data-time=day],[data-theme=light] body[data-i="1"] .scene[data-scene="1"][data-time=day],[data-theme=light] body[data-i="3"] .scene[data-scene="3"][data-time=day],[data-theme=light] body:is([data-i="2"],[data-i="4"]) .scene[data-scene="2"][data-time=day]{display:block}
 :root body:is([data-i="0"],[data-i="1"],[data-i="3"]) .panorama :is(.dusk,img.day){display:none}
 :root:not([data-theme=light]) body:is([data-i="0"],[data-i="1"],[data-i="3"]){--base:#04051a;--veil:4 5 26}
 [data-theme=light] body[data-i="0"]{--veil:250 243 230}

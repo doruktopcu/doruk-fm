@@ -1,11 +1,11 @@
-"""Draw the window, road and rooftop views from the skyline plates.
+"""Draw the window, road and rooftop views, Hacettepe and the castle, from the skyline plates.
 
     python3 tools/scenes.py docs docs      (needs numpy and Pillow)
 """
 import sys,math,random
 import numpy as np
 from pathlib import Path
-from PIL import Image,ImageDraw,ImageFilter
+from PIL import Image,ImageDraw,ImageFilter,ImageFont
 D=Path(sys.argv[1]);OUT=Path(sys.argv[2]);W,H=887,444
 hx=lambda s:tuple(int(s[i:i+2],16) for i in (1,3,5))
 NIGHT=Image.open(D/'ankara.webp').convert('RGB');DAY=Image.open(D/'ankara-day.webp').convert('RGBA')
@@ -21,7 +21,7 @@ PL={'night':indigo(),'day':DAY}
 yy,xx=np.mgrid[0:H,0:W].astype(float)
 BAYER=np.tile(np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])/16-.47,(H//4+1,W//4+1))[:H,:W]
 class Scene:
-    def __init__(s,t): s.t=t;s.n=t=='night';s.im=Image.new('RGBA',(W,H),(0,0,0,0));s.d=ImageDraw.Draw(s.im)
+    def __init__(s,t): s.t=t;s.n=t=='night';s.im=Image.new('RGBA',(W,H),(0,0,0,0));s.d=ImageDraw.Draw(s.im);s.over=[]
     def c(s,n,d): return hx(n if s.n else d)+(255,)
     def poly(s,p,n,d): s.d.polygon([(round(x),round(y)) for x,y in p],fill=s.c(n,d))
     def line(s,p,n,d,w=1): s.d.line([(round(x),round(y)) for x,y in p],fill=s.c(n,d),width=w)
@@ -40,14 +40,17 @@ class Scene:
         a=np.array(s.im).astype(float);on=a[...,3:]>0
         a[...,:3]=np.where(on,a[...,:3]+(np.array(hx(col))-a[...,:3])*g[...,None],a[...,:3])
         s.im=Image.fromarray(a.clip(0,255).astype('uint8'),'RGBA');s.d=ImageDraw.Draw(s.im)
-    def plate(s,box,scale,x,y,flip=False,fade=0):
+    def plate(s,box,scale,x,y,flip=False,fade=0,soft=False):
         p=PL[s.t].crop(box)
         if flip:p=p.transpose(Image.FLIP_LEFT_RIGHT)
         p=p.resize((round(p.width*scale),round(p.height*scale)),Image.LANCZOS)
+        if soft:   # feathered oval, so a pasted hill has no visible edge
+            a=np.array(p).astype(float);v,u=np.mgrid[-1:1:p.height*1j,-1:1:p.width*1j]
+            a[...,3]*=np.clip((1-np.sqrt(u*u+v*v))/.45,0,1);p=Image.fromarray(a.astype('uint8'))
         if fade:
             a=np.array(p);a[...,3]=(a[...,3]*np.clip(np.arange(p.height)/fade,0,1)[:,None]).astype('uint8');p=Image.fromarray(a)
         s.im.alpha_composite(p,(max(0,round(x)),max(0,round(y))),(max(0,-round(x)),max(0,-round(y))));s.d=ImageDraw.Draw(s.im)
-    def tree(s,x,y,r,seed,lit=0):
+    def tree(s,x,y,r,seed,lit=0,tones=None):
         R=random.Random(seed)
         for i in range(int(r*7)):
             a=R.random()*6.28;q=r*math.sqrt(R.random());px=x+q*math.cos(a);py=y+q*.85*math.sin(a);k=1+R.random()*r*.16
@@ -56,6 +59,7 @@ class Scene:
             elif h>.75:n,d=('#b9762f' if lit and R.random()<.55 else '#2c376c'),'#a9c977'
             elif h>.2:n,d='#1a2250','#82aa64'
             else:n,d='#0d1234','#5d8a55'
+            if tones:n,d=tones[0 if i<r*3 else 3 if h>.75 else 2 if h>.2 else 1]
             s.ell(px-k,py-k*.8,px+k,py+k*.8,n,d)
     def house(s,x,y,w,h,seed,fl=3,cols=3,side=.25):
         R=random.Random(seed);sw=w*side
@@ -68,12 +72,16 @@ class Scene:
                 s.rect(wx-1,wy-1,wx+ww+1,wy+wh+1,'#10153a','#fff4dc')
                 s.rect(wx,wy,wx+ww,wy+wh,'#ffae42' if on else '#1b2452','#86b3c6')
                 if ww>5:s.line([(wx+ww/2,wy),(wx+ww/2,wy+wh)],'#7a4418' if on else '#10153a','#e9f2f0')
-    def save(s,n): s.im.resize((W*2,H*2),Image.NEAREST).crop((0,0,1774,887)).save(OUT/f'{n}-{s.t}.webp',quality=86,method=6)
+    def save(s,n):
+        im=s.im.resize((W*2,H*2),Image.NEAREST)
+        for o in s.over:im.alpha_composite(o)
+        im.crop((0,0,1774,887)).save(OUT/f'{n}-{s.t}.webp',quality=86,method=6)
 
 def window(t):
     s=Scene(t)
     s.plate((524,120,1774,887),.27,453,218-380*.27)
-    s.plate((150,535,390,640),.27,490,228-8)
+    s.plate((150,535,390,640),.27,490,228-8,soft=True)
+    hacettepe(s,1120,526,146,3,INDIGO,8)
     s.plate((700,625,1500,870),.46,453,276,fade=10)
     s.rect(453,380,840,384,'#04051a','#5d8a55')
     # hanging branch
@@ -157,6 +165,7 @@ def road(t):
     s.poly([(290,322),(344,279),(400,276),(400,330),(290,330)],'#0b0f31','#a5bf92');s.poly([(690,243),(705,243),(760,262),(760,330),(690,330)],'#0b0f31','#b3c9a0')
     s.plate((0,120,1774,887),.2,609-1328*.2,266-380*.2)
     s.poly([(0,330),(345,318),(420,332),(700,332),(887,326),(887,444),(0,444)],'#080b29','#82aa64')
+    hacettepe(s,990,618,140,3,INDIGO,8)
     # left bank
     for i,(x,y,w,h) in enumerate(((50,262,82,62),(138,284,70,46),(262,290,58,38),(330,296,48,30),(408,306,36,22))):s.house(x,y,w,h,i+3,3 if h>45 else 2,4 if w>60 else 3)
     for i,(x,y,r) in enumerate(((10,285,44),(84,318,24),(112,324,20),(150,322,20),(232,312,27),(252,322,20),(322,322,17),(388,318,20),(406,323,15),(455,324,12),(486,326,9))):s.tree(x,y,r,i+20,1 if i in(2,4,5,8) else 0)
@@ -221,6 +230,92 @@ def road(t):
         for dx in lamps[:8]:g=np.maximum(g,np.exp(-(((xx-(vx+dx*.84))/(dx*.13+3))**2+((yy-(vy-dx*.9))/(dx*.1+3))**2)*2))
         a[free]=np.dstack([np.full((H,W),255),np.full((H,W),150),np.full((H,W),50),np.clip(g+BAYER*.08*(g>.04),0,1)*150]).astype('uint8')[free];s.im=Image.fromarray(a);s.d=ImageDraw.Draw(s.im)
     return s
+def castle(t):
+    """Ankara Kalesi, small and far off. motion.js sets it on a hilltop and flies the flag."""
+    s=Scene(t);R=np.random.RandomState(3)
+    # the summit it stands on, in the colours of the far hills
+    hill=s.mask([(0,42),(8,37),(16,35),(58,35),(68,39),(80,47),(80,50),(0,50)])
+    s.shade(hill,np.clip((yy-34)/16,0,1),[(0,'#12153c'),(1,'#0a0d2d')],[(0,'#bccb9c'),(1,'#b0cb9c')],6)
+    rock=s.mask([(12,39),(17,33),(56,33),(62,38),(50,41),(24,41)])
+    s.shade(rock,np.clip(.45+.5*np.sin(xx*1.9+yy*.5),0,1),[(0,'#15173c'),(1,'#3d3152')],[(0,'#a99f82'),(1,'#cdbd98')],5)
+    def wall(x0,x1,y0,lit):
+        m=s.mask([(x0,y0),(x1,y0),(x1,35),(x0,35)])
+        g=lit*(.35+.65*np.clip((yy-y0)/(35-y0),0,1)) if s.n else lit+0*xx
+        s.shade(m,np.clip(g+(R.rand(H,W)-.5)*.16,0,1),[(0,'#1c1c45'),(.45,'#5e4256'),(1,'#d08a4c')],[(0,'#9b8a70'),(.55,'#c9b08a'),(1,'#ead6ae')],8)
+        for x in range(x0,x1,3):s.rect(x,y0-2,x+1,y0-1,'#8d5f50' if lit>.5 else '#3a2f55','#e2ca9f' if lit>.5 else '#ab9a7c')
+    wall(14,19,27,.2);wall(18,24,23,.35);wall(23,37,19,.8);wall(37,42,21,.3);wall(42,57,18,1)
+    s.rect(37,4,37,20,'#b9b4c8','#f4f6f4')
+    s.rect(21,31,33,35,'#5d4350','#dcc6a0');s.rect(20,30,34,30,'#94523c','#c0684a')
+    for x in (23,27,31):s.rect(x,32,x,33,'#ffbe5a','#7d98a0')
+    tones=[('#080a26','#6f9668'),('#0d1135','#7ea473'),('#171d48','#93b67f'),('#222a5a','#abc98f')]
+    for x,y,r in ((46,34,3),(51,35,3),(57,36,3),(62,38,3),(13,38,3),(9,40,2),(67,40,2),(36,37,2)):s.tree(x,y,r,x,0,tones)
+    return s
+TEAL=dict(wall='#2f606b',side='#1b414c',back='#214c57',top='#6d9fa5',band='#275360',frame='#12333d',dark='#16404c',leaf=('#03141b','#07222b','#0e3038','#1a444b'))
+INDIGO=dict(wall='#3c477f',side='#202756',back='#2b3468',top='#7c89c0',band='#323d72',frame='#161c48',dark='#1c2454',leaf=('#070a24','#0d1234','#161d4a','#222b5c'))
+def hacettepe(s,x0,base,w,floors,tone,unit,seed=12):
+    """The hospital wing with its roof sign. x0, base and w are in plate pixels, finer
+    than the scene grid: the city around it has that much detail. unit is the floor height."""
+    R=random.Random(seed);T=tone;K=8;pad=40;h=floors*unit+round(unit*.5);top=base-h
+    im=Image.new('RGBA',((w+2*pad)*K,(h+2*pad)*K),(0,0,0,0));d=ImageDraw.Draw(im)
+    X=lambda x:round((x-x0+pad)*K);Y=lambda y:round((y-top+pad)*K);C=lambda n,o:hx(n if s.n else o)+(255,)
+    def box(x,y,a,b,n,o):d.rectangle((X(x),Y(y),X(x+a)-1,Y(y+b)-1),fill=C(n,o))
+    face=round(w*.1);left=x0+face;right=x0+w
+    # blocks behind: stair towers and the far wing
+    for bx,bw,up in ((x0-round(w*.06),round(w*.17),.9),(x0+round(w*.25),round(w*.14),1.35),(right-round(w*.09),round(w*.12),.35)):
+        y=top-round(unit*up);box(bx,y,bw,base-y,T['back'],'#e0d3b4');box(bx+bw*.72,y,bw*.28,base-y,T['side'],'#c9ba98');box(bx-1,y-1,bw+2,2,T['top'],'#fbf4e0')
+    box(x0+round(w*.28),top-unit*.75,unit*.3,unit*.32,T['frame'],'#7898a4');box(x0+round(w*.31),top-unit*.75,unit*.3,unit*.32,'#ffb743','#7898a4')
+    # end wall in shade, long front in light, a cornice over both
+    box(x0,top+1,face,h-1,T['side'],'#cfc09d');box(left,top,w-face,h,T['wall'],'#efe6cf')
+    ww=round(unit*.56);wh=round(unit*.52);gap=round(unit*.95)
+    s.lit=[]
+    def pane(x,y,a,b,on):
+        box(x-1,y-1,a+2,b+2,T['frame'],'#a99f88')
+        if on and s.n:
+            hot=R.choice((('#ffd778','#ffa62c'),('#ffc455','#f58d1c'),('#ffe39a','#ffb545')))
+            box(x,y,a,b/2,hot[0],'#fff');box(x,y+b/2,a,b/2,hot[1],'#fff')
+        else:
+            glass=R.choice(('#7fb3cb','#8fbfd2','#6fa3bd'))
+            box(x,y,a,b,T['dark'],glass);box(x,y,a,b*.35,T['band'],'#b9dbe4')
+        box(x+a/2-.3,y,.6,b,'#a85a18' if on and s.n else T['frame'],'#e9eeea')
+        if on and s.n:s.lit.append([x,y,a,b])
+    for f in range(floors):
+        y=top+round(unit*.45)+f*unit
+        box(left,y+wh+1.6,w-face,1,T['band'],'#d8ccae');box(x0,y+wh+1.6,face,1,T['frame'],'#bbab88')
+        x=left+round(unit*.4);n=0
+        while x+ww<right-2:
+            wide=ww*2 if n in (3,11) else ww
+            if x+wide<right-2:pane(x,y,wide,wh,R.random()<.62)
+            x+=wide+gap-ww+ww;x-=round(unit*.18);n+=1
+        for q in (.2,.6):pane(round(x0+face*q),y,max(2,round(ww*.55)),wh,R.random()<.4)
+    box(left-1,top-2,w-face+2,3,T['top'],'#fffaf0');box(x0-1,top-1,face,2,T['band'],'#e8dcc0')
+    # the sign: emblem, lettering, and the frame that holds them
+    cap=unit*(1.1 if unit>8 else 1.3);font=ImageFont.truetype(str(D/'sans.woff'),round(cap/.7*K))
+    try:font.set_variation_by_axes([700])
+    except Exception:pass
+    ew,eh=cap*1.05,cap*1.6;sx=x0+w*.42;foot=top-2-unit*.5;ty=foot-cap*.31
+    tw=d.textlength('Hacettepe',font=font)/K;tx=sx+ew+cap*.3
+    for k in range(int((tw+ew)/4)+1):
+        x=sx+1+k*4;box(x,foot-1,.7,top-foot,T['band'],'#8b938f')
+    box(sx,foot+unit*.1,tw+ew+cap*.3,.6,T['band'],'#8b938f')
+    d.rounded_rectangle((X(sx),Y(foot-eh),X(sx+ew),Y(foot)),radius=ew*.28*K,fill=C('#d22a40','#b4253a'))
+    ex=lambda q:X(sx+ew*q);ey=lambda q:Y(foot-eh+eh*q);lw=round(ew*.15*K);cream=C('#fff4e4','#ffffff')
+    d.line([(ex(.34),ey(.15)),(ex(.34),ey(.84))],fill=cream,width=lw)
+    d.arc((ex(.34)-lw/2,ey(.42),ex(.72)+lw/2,ey(.42)+ (ex(.72)-ex(.34))+lw),180,360,fill=cream,width=lw)
+    d.line([(ex(.72),ey(.42)+(ex(.72)-ex(.34)+lw)/2),(ex(.72),ey(.84))],fill=cream,width=lw)
+    d.text((X(tx),Y(ty)),'Hacettepe',font=font,fill=cream if s.n else C('#fff','#26343b'),anchor='ls',stroke_width=round(.22*K),stroke_fill=cream if s.n else C('#fff','#26343b'))
+    im=im.resize((im.width//K,im.height//K),Image.BOX)
+    full=Image.new('RGBA',(W*2,H*2),(0,0,0,0))
+    if s.n:   # the lettering glows a little
+        g=Image.new('L',(W*2,H*2));ImageDraw.Draw(g).rectangle((tx-2,ty-cap-1,tx+tw+2,ty+1),fill=70);g=g.filter(ImageFilter.GaussianBlur(4))
+        full.paste(Image.new('RGBA',full.size,(255,214,160,255)),(0,0),g)
+    full.alpha_composite(im,(x0-pad,top-pad))
+    # trees along the foot, on the scene's own grid
+    g=Scene(s.t);leaf=list(zip(T['leaf'],('#5a8a4c','#6b9a55','#86b066','#a3c67c')));q=unit/4
+    for i in range(int(w/2/q)+3):g.tree(x0/2-3+i*q*1.05,base/2+R.uniform(0,1.2),q*(.75+R.random()*.55),seed*50+i,0,leaf)
+    full.alpha_composite(g.im.resize((W*2,H*2),Image.NEAREST));s.over.append(full)
+def campus(t):
+    """Hacettepe for the Research skyline. Clear everywhere else: it lies over that plate."""
+    s=Scene(t);hacettepe(s,948,646,226,4,TEAL,10);return s
 def roof(t):
     s=Scene(t)
     # dusk along the horizon, dithered into a clear sky
@@ -234,6 +329,7 @@ def roof(t):
     s.plate((330,120,850,887),k,150-520*k+1,y0,flip=True)
     s.plate((1340,120,1774,887),k,681,y0,flip=True)
     s.plate((0,120,1774,887),k,150,y0)
+    hacettepe(s,848,670,150,3,INDIGO,8)
     s.plate((60,660,960,880),.5,-6,334,fade=8)
     L=lambda x:425-109*x/887
     body=s.mask([(0,L(0)),(887,L(887)),(887,444),(0,444)])
@@ -261,7 +357,10 @@ def roof(t):
     s.line([(760,206),(752,222),(757,250)],'#141638','#4c5356')
     return s
 def draw(job):
-    name,t=job;{'window':window,'road':road,'roof':roof}[name](t).save(name)
+    name,t=job
+    s={'window':window,'road':road,'roof':roof,'campus':campus,'castle':castle}[name](t)
+    if name=='castle':s.im.crop((0,0,80,50)).resize((160,100),Image.NEAREST).save(OUT/f'{name}-{t}.webp',lossless=True)
+    else:s.save(name)
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(3) as pool:list(pool.map(draw,[(n,t) for t in ('night','day') for n in ('window','road','roof')]))
+    with ProcessPoolExecutor(3) as pool:list(pool.map(draw,[(n,t) for t in ('night','day') for n in ('window','road','roof','campus','castle')]))

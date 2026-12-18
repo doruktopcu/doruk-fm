@@ -22,6 +22,8 @@ const cityMotion = (() => {
 
   // These are actual panes. Lowering a shade reveals the ambient blue of
   // the building. Raising it restores the original light, curtains and all.
+  // Hacettepe (campus-*.webp) stands over a few of the plate's own windows.
+  const clear=([x,y])=>!(x>925&&x<1190&&y>565&&y<660);
   const flats = [
     [[1178,738,11,10]], [[351,746,5,8],[358,746,6,8]],
     [[1273,611,10,5]], [[678,702,8,9]], [[1239,689,6,8],[1248,689,8,7]],
@@ -33,7 +35,10 @@ const cityMotion = (() => {
     [[1129,718,7,8]], [[1673,762,7,9]], [[570,692,9,7]],
     [[1219,632,6,6],[1227,632,7,6]], [[995,645,9,6]],
     [[380,653,6,6]], [[1319,632,12,6]], [[1067,689,13,7]]
-  ];
+  ].filter(panes=>clear(panes[0])).concat([ // and windows of Hacettepe itself
+    [[1107,605,6,5]],[[1065,635,6,5]],[[1155,615,6,5]],[[1037,605,6,5]],[[1093,615,6,5]],[[1065,615,6,5]],
+    [[1155,635,6,5]],[[1037,635,6,5]],[[1135,615,12,5]],[[1065,625,6,5]],[[1093,635,6,5]],[[1135,605,12,5]]
+  ]);
   const rooms = flats.map((panes,i)=>({
     panes, shade: i%3===0 || i===4 || i===14 ? 1 : 0,
     depth: .88+.09*Math.random(), start: -1, duration: 0
@@ -89,7 +94,7 @@ const cityMotion = (() => {
     [245,779,4,8],[653,704,4,6],[389,672,4,4],[372,654,4,4],[736,750,12,10],[1048,656,4,4],
     [62,748,12,10],[415,673,4,5],[354,681,4,5],[1646,744,5,8],[954,768,8,10],[1646,782,4,9],
     [1204,633,4,6],[1064,731,5,10],[1178,718,6,9],[1352,769,7,7],[1224,738,6,9],[236,689,7,4]
-  ].map(pane=>({panes:[pane],depth:.92}));
+  ].filter(clear).map(pane=>({panes:[pane],depth:.92}));
   let nightCount=0;
   function clock(h,m){
     const minutes=h*60+m;
@@ -518,7 +523,37 @@ const cityMotion = (() => {
     c.drawImage(taxis[day?1:0],Math.round(x-w/2),Math.round(y-h),Math.round(w),Math.round(h));
     c.imageSmoothingEnabled=true;
   }
+  // The flag over the castle: 1.5 to 1, crescent and star, drawn flat and
+  // then waved one column at a time.
+  const flag=sprite(60,40,p=>{
+    for(let y=0;y<40;y++)for(let x=0;x<60;x++){
+      const u=x+.5,v=y+.5-20;
+      const moon=Math.hypot(u-20,v)<10&&Math.hypot(u-22.5,v)>8;
+      let a=Math.atan2(v,32.2-u)/(2*Math.PI/5);a=Math.abs(a-Math.round(a))*2*Math.PI/5;
+      const r=Math.hypot(u-32.2,v),star=r*Math.cos(a)+r*Math.sin(a)*3.08<5.2;
+      p(moon||star?'#ffffff':'#e30a17',x,y);
+    }
+  });
+  // Ankara Kalesi stands on the far left summit. Narrow screens crop that
+  // side away, so there it moves to the leftmost hill still in view.
+  const castles=['night','day'].map(time=>document.getElementById('castle-'+time));
+  const narrow=matchMedia('(max-width:900px),(max-height:570px) and (orientation:landscape)');
+  function castle(t){
+    const el=castles[day?1:0],[x,y]=narrow.matches?[833,484]:[-10,500];
+    if(!el.complete||!el.naturalWidth)return;
+    // Between hills only the rock is needed, not the whole summit.
+    if(narrow.matches)c.drawImage(el,22,0,106,80,x+22,y,106,80);else c.drawImage(el,x,y);
+    for(let i=0;i<15;i++){
+      const u=i/14,phase=u*5.4-t*3.1,lift=Math.round(Math.sin(phase)*1.8*u+u*u*2);
+      const px=x+76+i*2,py=y+9+lift,fold=Math.cos(phase)*u;
+      c.drawImage(flag,i*4,0,4,40,px,py,2,20);
+      // Folds, and a softer red once the sun is down.
+      c.globalAlpha=(day?0:.16)+Math.max(0,fold)*.26;c.fillStyle='#2a0418';c.fillRect(px,py,2,20);
+      c.globalAlpha=1;
+    }
+  }
   function rooftop(t){
+    castle(t);
     const x=1236,ledge=698;
     // The tail hangs over the edge and swings now and then.
     const swing=Math.sin(t*1.15)*(.45+.55*Math.sin(t*.19)**2);
@@ -559,6 +594,8 @@ const cityMotion = (() => {
     if(view===skyline)for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
     frame=requestAnimationFrame(update);
   }
+  for(const el of castles)el.addEventListener('load',()=>{if(place===3)sync()});
+  narrow.addEventListener('change',()=>{if(place===3)sync()});
   outline.addEventListener('load',()=>{if(!day){lastSky=-1;nightSky(elapsed)}});
   reduce.addEventListener('change',sync);
   document.addEventListener('visibilitychange',sync);
