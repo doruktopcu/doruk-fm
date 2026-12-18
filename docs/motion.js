@@ -469,49 +469,27 @@ const cityMotion = (() => {
     el.width=w;el.height=h;paint((color,x,y,a=1,b=1)=>{d.fillStyle=color;d.fillRect(x,y,a,b)});
     return el;
   }
-  const taxi=on=>sprite(44,32,p=>{
-    const body=on?'#f09a1c':'#f7bd2b',dark=on?'#a85a12':'#d1921a',lit=on?'#ffc65a':'#ffdc6b',glass=on?'#161b40':'#39505c';
-    p(on?'#ffd98a':'#fff3c4',16,0,12,4);p('#2a1c12',18,1,8,2);
-    p(body,10,4,24,2);p(dark,9,6,1,6);p(dark,34,6,1,6);
-    for(let y=6;y<13;y++){const o=Math.floor((12-y)/2);p(body,6+o,y,32-2*o,1);p(glass,9+o,y,26-2*o,1)}
-    p(on?'#2c3468':'#6f8a94',12,7,9,2);
-    p(lit,4,13,36,1);p(body,3,14,38,9);p(dark,3,22,38,2);
-    p(on?'#ff3b22':'#b8321f',4,15,7,4);p(on?'#ff3b22':'#b8321f',33,15,7,4);
-    if(on){p('#ffc0a0',6,16,3,2);p('#ffc0a0',35,16,3,2)}
-    p('#f3ead8',17,17,10,4);p('#33363f',18,18,8,2);
-    p(on?'#15131f':'#4b4f52',3,24,38,3);p('#0b0c16',5,27,7,4);p('#0b0c16',32,27,7,4);
-  });
-  const taxis=[taxi(true),taxi(false)];
-  // A cat seen from behind. The lamp light catches its left side.
-  const catShape=(x,y)=>{
-    const oval=(a,b,r,s)=>((x-a)/r)**2+((y-b)/s)**2<=1;
-    return oval(19,39,12.5,15)||oval(16.5,26,8.5,10)||oval(14.5,14,8,7)||y>43&&y<53&&x>7&&x<31
-      ||y>=1&&y<12&&(Math.abs(x-9)<=(y-1)*.42||Math.abs(x-20)<=(y-1)*.42);
-  };
-  const cat=on=>sprite(36,54,p=>{
-    for(let y=0;y<54;y++)for(let x=0;x<36;x++){
-      if(!catShape(x,y))continue;
-      const rim=!catShape(x-1,y),back=!catShape(x+1,y),top=!catShape(x,y-1);
-      p(rim?(on?'#e8893c':'#8a7263'):top?(on?'#7a4636':'#6f5d53'):back?(on?'#1d2150':'#463b39'):on?'#070817':'#2b2527',x,y);
-    }
-  });
-  const cats=[cat(true),cat(false)];
+  // Drawn by tools/scenes.py, one picture for night and one for day.
+  const pictures=name=>['night','day'].map(time=>document.getElementById(name+'-'+time));
+  const taxis=pictures('taxi'),cats=pictures('cat');
+  const ready=el=>el.complete&&el.naturalWidth>0;
   function windowsill(t){
     // Steam: a few slow curls that thin out as they climb.
     for(let i=0;i<3;i++)for(let k=0;k<26;k++){
       const u=k/26,x=1326+i*9+(3+15*u)*Math.sin(u*5.2+i*2.1-t*(.75+i*.12)),y=694-k*5;
       const a=Math.sin(Math.PI*Math.min(1,u*1.12))*(.55+.45*Math.sin(u*7-t*1.1+i*1.9));
       if(a<=.04)continue;
-      c.globalAlpha=a*(day?.62:.34);c.fillStyle=day?'#ffffff':'#ffe6cf';
-      c.fillRect(Math.round(x/2)*2,y,u>.55?6:4,4);
+      c.globalAlpha=a*(day?.5:.24);c.fillStyle=day?'#ffffff':'#ffe6cf';
+      c.beginPath();c.arc(x,y,2+2.6*u,0,7);c.fill();
     }
     c.globalAlpha=1;
   }
   function road(t){
     // Driving ahead of us, easing a little nearer and further away.
-    const z=.335+.035*Math.sin(t*.21),s=2.3*z/.335,w=44*s,h=32*s;
+    const z=.335+.035*Math.sin(t*.21),w=104*z/.335,h=w*80/110,car=taxis[day?1:0];
+    if(!ready(car))return;
     const x=1180-10*z/.335+9*Math.sin(t*.13),y=650+244*z+Math.round(Math.sin(t*9)*.6);
-    c.globalAlpha=day?.28:.55;c.fillStyle=day?'#39434a':'#03041a';c.fillRect(x-w*.47,y-5,w*.94,8);
+    c.globalAlpha=day?.3:.6;c.fillStyle=day?'#39434a':'#03041a';c.beginPath();c.ellipse(x,y-2,w*.5,5.5,0,0,7);c.fill();
     if(!day){
       for(const side of [-1,1])for(let k=0;k<20;k++){
         const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+side));
@@ -519,9 +497,7 @@ const cityMotion = (() => {
         c.fillRect(x+side*w*.36-wide,y+4+k*4,wide*2,2);
       }
     }
-    c.globalAlpha=1;c.imageSmoothingEnabled=false;
-    c.drawImage(taxis[day?1:0],Math.round(x-w/2),Math.round(y-h),Math.round(w),Math.round(h));
-    c.imageSmoothingEnabled=true;
+    c.globalAlpha=1;c.drawImage(car,x-w/2,y-h,w,h);
   }
   // The flag over the castle: 1.5 to 1, crescent and star, drawn flat and
   // then waved one column at a time.
@@ -536,11 +512,11 @@ const cityMotion = (() => {
   });
   // Ankara Kalesi stands on the far left summit. Narrow screens crop that
   // side away, so there it moves to the leftmost hill still in view.
-  const castles=['night','day'].map(time=>document.getElementById('castle-'+time));
+  const castles=pictures('castle');
   const narrow=matchMedia('(max-width:900px),(max-height:570px) and (orientation:landscape)');
   function castle(t){
     const el=castles[day?1:0],[x,y]=narrow.matches?[833,484]:[-10,500];
-    if(!el.complete||!el.naturalWidth)return;
+    if(!ready(el))return;
     // Between hills only the rock is needed, not the whole summit.
     if(narrow.matches)c.drawImage(el,22,0,106,80,x+22,y,106,80);else c.drawImage(el,x,y);
     for(let i=0;i<15;i++){
@@ -557,17 +533,21 @@ const cityMotion = (() => {
     const x=1236,ledge=698;
     // The tail hangs over the edge and swings now and then.
     const swing=Math.sin(t*1.15)*(.45+.55*Math.sin(t*.19)**2);
-    for(let k=0;k<24;k++){
-      const u=k/23,tx=x+56+12*Math.sin(u*2.4)+swing*20*u*u-(u>.72?(u-.72)*52:0),ty=ledge-10+k*3.1-(u>.8?(u-.8)*46:0);
-      const px=Math.round(tx/2)*2,py=Math.round(ty/2)*2;
-      c.fillStyle=day?'#8a7263':'#c9712f';c.fillRect(px-2,py,2,4);
-      c.fillStyle=day?'#2b2527':'#070817';c.fillRect(px,py,7,5);
+    const el=cats[day?1:0];
+    if(!ready(el))return;
+    const tail=[];
+    for(let k=0;k<=40;k++){
+      const u=k/40;
+      tail.push([x+57+12*Math.sin(u*2.4)+swing*20*u*u-(u>.7?(u-.7)*56:0),ledge-9+u*74-(u>.78?(u-.78)*52:0),4.6-1.5*u]);
     }
-    c.imageSmoothingEnabled=false;
-    c.drawImage(cats[day?1:0],x,ledge-106,72,108);
-    c.imageSmoothingEnabled=true;
+    for(const [dx,tone] of [[-1.6,day?'#94796a':'#e08a40'],[0,day?'#2b2527':'#070817']]){
+      c.fillStyle=tone;c.beginPath();
+      for(const [a,b,w] of tail){c.moveTo(a+dx+w,b);c.arc(a+dx,b,w,0,7)}
+      c.fill();
+    }
+    c.drawImage(el,x,ledge-106,72,108);
     // An ear flicks every few seconds.
-    if(t%6.5>6.28&&!reduce.matches){c.fillStyle=day?'#2b2527':'#070817';c.fillRect(x+44,ledge-104,6,4)}
+    if(t%6.5>6.28&&!reduce.matches){c.fillStyle=day?'#2b2527':'#070817';c.beginPath();c.moveTo(x+33,ledge-90);c.lineTo(x+49,ledge-99);c.lineTo(x+44,ledge-80);c.fill()}
   }
   const stage={0:windowsill,1:road,3:rooftop};
   let frame=0,last=null,elapsed=0;
@@ -594,7 +574,7 @@ const cityMotion = (() => {
     if(view===skyline)for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
     frame=requestAnimationFrame(update);
   }
-  for(const el of castles)el.addEventListener('load',()=>{if(place===3)sync()});
+  for(const el of [...castles,...cats,...taxis])el.addEventListener('load',()=>{if(view!==skyline)sync()});
   narrow.addEventListener('change',()=>{if(place===3)sync()});
   outline.addEventListener('load',()=>{if(!day){lastSky=-1;nightSky(elapsed)}});
   reduce.addEventListener('change',sync);

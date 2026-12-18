@@ -31,7 +31,7 @@ def bundle():
     for name in ("mono.woff", "sans.woff", "grotesk.woff"):
         style = style.replace(f"url({name})", "url(" + inline(name, "font/woff") + ")")
     for name, mime in (("ankara.webp", "image/webp"), ("ankara-day.webp", "image/webp"),
-                       *((f"{v}-{t}.webp", "image/webp") for v in ("window", "road", "roof", "campus", "castle") for t in ("night", "day")),
+                       *((f"{v}-{t}.webp", "image/webp") for v in ("window", "road", "roof", "campus", "castle", "taxi", "cat") for t in ("night", "day")),
                        ("doruk.jpeg", "image/jpeg"),
                        ("mark.svg", "image/svg+xml")):
         doc = doc.replace(f'"{name}"', '"' + inline(name, mime) + '"')
