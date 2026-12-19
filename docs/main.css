@@ -48,7 +48,9 @@ nav{gap:clamp(1.45rem,2.8vw,4.25rem)}nav a,nav button{min-height:44px;white-spac
 #sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on{display:none}
 .stage{position:relative;touch-action:pan-y;display:flex;flex-direction:column;align-items:flex-start}
 .panorama{position:absolute;inset:calc(-1 * var(--head)) 0 0;overflow:hidden;pointer-events:none;user-select:none;z-index:-1}
-.panorama .plate{position:absolute;right:0;bottom:0;width:100%;height:auto;display:block;mask-image:linear-gradient(to bottom,transparent,#000 9%,#000 97%,transparent)}
+.panorama .plate{position:absolute;right:0;bottom:0;width:100%;height:auto;display:block;mask-image:linear-gradient(to bottom,transparent,#000 9%,#000 97%,transparent);image-rendering:pixelated}
+/* The tower's signal is light, not brickwork: the one smooth thing in the scenes. */
+.panorama #signal{image-rendering:auto}
 .info{position:relative;width:min(40vw,53rem);margin:clamp(1.2rem,calc(17svh - 7.3vw),9.25rem) 0 0 var(--edge);padding-bottom:1.4rem}
 .panorama:after{content:'';position:absolute;inset:0;opacity:0;transition:opacity .22s;background:linear-gradient(90deg,rgb(var(--veil)) 0%,rgb(var(--veil)/0.969) 24%,rgb(var(--veil)/0.91) 42%,transparent 67%)}
 .frequency{color:var(--amber);gap:.85em;font:clamp(.94rem,1.34vw,1.75rem)/1.25 var(--mono);margin-bottom:clamp(.8rem,2.05svh,2rem);white-space:nowrap}
@@ -85,7 +87,7 @@ footer{position:relative;margin:0 var(--edge);display:flex;flex-direction:column
  body:not(.expanded) #intro{font-size:clamp(1rem,min(1.52vw,2.55svh),2rem)}
  .frequency{margin-bottom:1.4svh}
  #read{margin-top:1.6svh}
- .panorama{mask-image:linear-gradient(to top,transparent,#000 6%)}
+ .panorama{mask-image:linear-gradient(to top,transparent,#000 2.5%)}
 }
 @media(min-aspect-ratio:2/1) {
  .panorama .plate{bottom:-6svh;width:199svh;mask-image:linear-gradient(90deg,transparent,#000 26%),linear-gradient(0deg,transparent,#000 10%);mask-composite:intersect}
@@ -168,7 +170,7 @@ footer{position:relative;margin:0 var(--edge);display:flex;flex-direction:column
  .panorama .plate{height:49%}
  .info{margin-top:1.6svh}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}body:is([data-i="2"],[data-i="4"]) #night{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}body:is([data-i="2"],[data-i="4"]) :is(#night,#signal){display:none}}
 
 /* The skyline and receiver stay in place when a station is opened. */
 #find svg,#contrast svg{width:1.35em;height:1.35em}

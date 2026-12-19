@@ -1,7 +1,34 @@
 // Draw in the image's own pixel space. Both layers share the same CSS crop.
 const cityMotion = (() => {
   const canvas = document.getElementById('night');
-  const c = canvas.getContext('2d');
+  const screen = canvas.getContext('2d');
+  // Everything that moves is drawn on the scenes' own grid of 2px blocks (PX in
+  // tools/scenes.py). Moving things are drawn at full size and one point is taken
+  // per block, which keeps their edges hard; the sky is drawn small to begin with.
+  const PX=2,COLS=887,ROWS=444,onGrid=n=>Math.round(n/PX)*PX;
+  function grid(full){
+    const el=document.createElement('canvas'),k=full?PX:1;el.width=COLS*k;el.height=ROWS*k;
+    const g=el.getContext('2d');
+    if(!g)return null;
+    g.scale(k/PX,k/PX);g.imageSmoothingQuality='high';
+    const clear=g.clearRect.bind(g); // whole blocks only, so nothing is left behind
+    g.clearRect=(x,y,w,h)=>{const a=Math.floor(x/PX)*PX,b=Math.floor(y/PX)*PX;clear(a,b,Math.ceil((x+w)/PX)*PX-a,Math.ceil((y+h)/PX)*PX-b)};
+    return g;
+  }
+  const blocks=document.createElement('canvas').getContext('2d');
+  if(blocks){blocks.canvas.width=COLS;blocks.canvas.height=ROWS;blocks.imageSmoothingEnabled=false}
+  function show(from,to){
+    let small=from.canvas;
+    if(small.width>COLS){blocks.clearRect(0,0,COLS,ROWS);blocks.drawImage(small,0,0,COLS,ROWS);small=blocks.canvas}
+    to.imageSmoothingEnabled=false;to.clearRect(0,0,1774,887);
+    to.drawImage(small,0,0,COLS*PX,ROWS*PX);
+  }
+  // A glow in a few flat rings instead of a smooth blur.
+  function rings(g,stops,count=4){
+    const at=u=>{let k=0;while(k<stops.length-2&&u>stops[k+1][0])k++;const [a,p]=stops[k],[b,q]=stops[k+1],f=(u-a)/(b-a);return p+(q-p)*f};
+    return (color,k=1)=>{for(let i=0;i<count;i++){const tone=`rgba(${color},${at((i+.5)/count)*k})`;g.addColorStop(i/count,tone);g.addColorStop((i+1)/count,tone)}return g};
+  }
+  let c = screen&&grid(true); // the street lends it to one vehicle at a time
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   if (!c) return { transmit(){}, clock(){}, afterHours(){}, morse(){}, daylight(){}, scene(){} };
   let day=false;
@@ -264,61 +291,62 @@ const cityMotion = (() => {
   function morse(){
     if(!reduce.matches&&!document.hidden)codeStart=performance.now();
   }
-  function waves(now){
-    if(signal<0&&codeStart<0)return;
-    if(view===skyline)c.clearRect(1196,88,264,261);
-    c.save();c.translate(...view.tip);c.scale(view.scale,view.scale);c.translate(-1328,-219);
-    beacon(now);
-    c.restore();
-  }
+  // Its arcs are fine, smooth lines on a layer of their own (#signal): strongest at
+  // the sides, gone at the tips, fainter as they travel. The lamp stays in blocks.
+  const air=document.getElementById('signal').getContext('2d');
+  let airUsed=false;
   function beacon(now){
+    if(airUsed){air.clearRect(0,0,1774,887);airUsed=false}
+    if(signal<0&&codeStart<0)return;
+    airUsed=true;
+    const S=2,[x,y]=view.tip.map(n=>Math.floor(n/S)),reach=Math.max(.62,view.scale);
+    const cx=(x+.5)*S,cy=(y+.5)*S;
+    const lamp=glow=>{
+      if(glow<=0)return;
+      const size=view===skyline?3:2;
+      if(!day){
+        const r=size*9,g=air.createRadialGradient(cx,cy,0,cx,cy,r);
+        g.addColorStop(0,'rgba(255,60,20,.55)');g.addColorStop(.4,'rgba(255,60,20,.16)');g.addColorStop(1,'rgba(255,60,20,0)');
+        air.globalAlpha=glow;air.fillStyle=g;air.fillRect(cx-r,cy-r,2*r,2*r);
+      }
+      screen.globalAlpha=glow;
+      for(let j=-size;j<=size;j++)for(let i=-size;i<=size;i++){
+        const d=Math.hypot(i,j);
+        if(d>size+.3)continue;
+        screen.fillStyle=day?'#ee5a2a':d<.5?'#fff0c4':d<1.5?'#ff8a52':'#f5331a';
+        screen.fillRect((x+i)*S,(y+j)*S,S,S);
+      }
+      screen.globalAlpha=1;
+    };
     if(codeStart>=0){
       const t=(now-codeStart)/1000;
-      for(const [at,duration] of plateCode){
-        if(t<at||t>at+duration)continue;
-        const glow=smooth((t-at)/.036)*smooth((at+duration-t)/.054);
-        if(day){
-          c.globalAlpha=glow;c.fillStyle='#b3260b';
-          c.beginPath();c.arc(1328,219,8,0,2*Math.PI);c.fill();
-          c.globalAlpha=1;
-          continue;
-        }
-        halo(1328,219,15,'255,80,12',.67*glow);
-        halo(1328,219,5,'255,232,149',glow);
-      }
+      for(const [at,duration] of plateCode)if(t>=at&&t<=at+duration)lamp(smooth((t-at)/.036)*smooth((at+duration-t)/.054));
       if(t>plateCode.at(-1)[0]+plateCode.at(-1)[1])codeStart=-1;
     }
-    if(signal<0)return;
-    const seconds=Math.max(0,(now-signal)/1000);
-    if(seconds>=2.42){signal=-1;return}
-    c.save();
-    c.translate(1327.9,218.8);
-    if(seconds<.85)halo(0,0,19,'255,102,34',.52*Math.sin(Math.PI*seconds/.85));
-    for(let i=0;i<3;i++){
-      const p=(seconds-i*.34)/1.74;
-      if(p<=0||p>=1)continue;
-      const radius=9+115*(1-Math.pow(1-p,1.22));
-      const extent=radius*.76;
-      const light=c.createLinearGradient(0,-extent,0,extent);
-      light.addColorStop(0,'rgba(255,171,83,0)');
-      light.addColorStop(.5,day?'#a1400c':'#ffc279');
-      light.addColorStop(1,'rgba(255,171,83,0)');
-      c.globalAlpha=.59*smooth(p/.16)*(1-smooth((p-.16)/.84));
-      c.lineWidth=1.75-.65*p;
-      c.strokeStyle=light;
-      for(const angle of [0,Math.PI]){
-        c.beginPath();c.arc(0,0,radius,angle-.88,angle+.88);c.stroke();
+    if(signal>=0){
+      const seconds=Math.max(0,(now-signal)/1000);
+      if(seconds>=2.42)signal=-1;
+      else{
+        lamp(smooth(seconds/.12)*(1-smooth((seconds-1.5)/.9)));
+        for(let k=0;k<3;k++){
+          const p=(seconds-k*.34)/1.74;
+          if(p<=0||p>=1)continue;
+          const r=(9+115*(1-Math.pow(1-p,1.22)))*reach,rgb=day?'176,84,38':'232,160,92';
+          const light=air.createLinearGradient(0,cy-r*.76,0,cy+r*.76);
+          for(const [at,a] of [[0,0],[.25,.4],[.5,1],[.75,.4],[1,0]])light.addColorStop(at,`rgba(${rgb},${a})`);
+          air.globalAlpha=.85*smooth(p/.14)*(1-smooth((p-.25)/.75));
+          air.lineWidth=2.1-.8*p;air.strokeStyle=light;
+          for(const angle of [0,Math.PI]){air.beginPath();air.arc(cx,cy,r,angle-.88,angle+.88);air.stroke()}
+        }
       }
     }
-    c.restore();
+    air.globalAlpha=1;
   }
   // Far above the ridge, two tiny navigation lights and a soft strobe.
-  // Erase before drawing the beacon so a crossing never cuts into an arc.
   let nextFlight=30+Math.random()*12, plane=null;
   function sky(t,now){
     if(plane)c.clearRect(plane[0]-10,plane[1]-9,21,19);
     plane=null;
-    waves(now);
     const dt=t-nextFlight;
     if(dt<0)return;
     if(dt>36){nextFlight=t+135+Math.random()*60;return}
@@ -335,16 +363,18 @@ const cityMotion = (() => {
     c.restore();
   }
   // Daylight: a sun and slow clouds on their own canvas, behind the hills.
-  // Clouds are built from 4px blocks to sit with the pixel artwork.
-  const sky2d=document.getElementById('sky').getContext('2d');
+  // Clouds are built from the same blocks as the pixel artwork.
+  const skyScreen=document.getElementById('sky').getContext('2d'),sky2d=grid();
+  sky2d.imageSmoothingEnabled=false;
   const sunlit=['#ffffff','#f8fbf8','#dfecef','#c3dbe6'],moonlit=['#34525f','#1b3542','#142b37','#0e222d'],indigo=['#3b4576','#1f2750','#181e42','#111634'];
   function cloud(puffs,[rim,body,shade,base]=sunlit){
-    const s=4,el=document.createElement('canvas'),d=el.getContext('2d');
+    const s=PX,el=document.createElement('canvas'),d=el.getContext('2d');
+    puffs=puffs.map(p=>p.map(n=>Math.round(n*4/PX)));
     const w=Math.max(...puffs.map(p=>p[0]+p[2]))+1,h=Math.max(...puffs.map(p=>p[1]))+1;
     el.width=w*s;el.height=h*s;
     // A flat base, tucked in at both ends.
     const inside=(x,y)=>{
-      const tuck=Math.max(0,y-h+4)*2;
+      const tuck=Math.max(0,y-h+5)*2;
       return y<h&&x>=tuck+1&&x<w-tuck-1&&puffs.some(([a,b,r])=>(x-a)**2+((Math.min(y,b)-b)*1.15)**2<r*r);
     };
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -372,7 +402,7 @@ const cityMotion = (() => {
     for(const [sprite,start,top,speed,alpha] of list){
       const span=1774+sprite.width;
       d.globalAlpha=alpha;
-      d.drawImage(sprite,Math.round((start+t*speed+sprite.width)%span-sprite.width),top);
+      d.drawImage(sprite,onGrid((start+t*speed+sprite.width)%span-sprite.width),onGrid(top));
     }
     d.globalAlpha=1;
   }
@@ -383,7 +413,7 @@ const cityMotion = (() => {
     if(place!==0)return;
     d.beginPath();d.moveTo(904,110);d.lineTo(1664,80);d.lineTo(1664,768);d.lineTo(904,768);d.clip();
   }
-  // By night a crescent takes the sun's place, on the same 4px grid.
+  // By night a crescent takes the sun's place, on the same grid.
   // The same stars every visit. They thin out towards the horizon and stay
   // faint on the left, where the station text sits.
   const stars=[];
@@ -392,7 +422,7 @@ const cityMotion = (() => {
     const x=Math.round(next()*1770),y=Math.round(22+next()*400),keep=next(),glow=next(),phase=next()*6.28;
     if(keep<y/520)continue;
     const quiet=x<680&&y>150;
-    stars.push([x,y,glow>.86&&!quiet?3:2,(quiet?.3:.5)+.4*glow*(quiet?.4:1),phase,glow>.55]);
+    stars.push([onGrid(x),onGrid(y),glow>.86&&!quiet?3:2,(quiet?.3:.5)+.4*glow*(quiet?.4:1),phase,glow>.55]);
   }
   // The daylight plate has a clear sky, so its outline also cuts the night
   // clouds and stars away from Atakule and the hills.
@@ -404,29 +434,31 @@ const cityMotion = (() => {
     const d=sky2d,[x,y]=view.sun;
     d.clearRect(0,0,1774,887);
     opening(d);
-    const g=d.createRadialGradient(x,y,0,x,y,150);
-    g.addColorStop(0,'rgba(255,236,196,.17)');g.addColorStop(.4,'rgba(190,214,214,.06)');g.addColorStop(1,'rgba(190,214,214,0)');
-    d.fillStyle=g;d.fillRect(x-150,y-150,300,300);
+    d.fillStyle=rings(d.createRadialGradient(x,y,0,x,y,96),[[0,.14],[.4,.08],[1,.02]],3)('210,220,222');
+    d.beginPath();d.arc(x,y,96,0,7);d.fill();
     for(const [sx,sy,size,alpha,phase,twinkle] of stars){
       if(Math.hypot(sx-x,sy-y)<62)continue;
       d.globalAlpha=alpha*(twinkle?.68+.32*Math.sin(t*(.7+phase*.12)+phase):1);
       d.fillStyle=phase>5?'#ffd9a0':phase<1.2?'#bfe0e4':'#fff4dc';
-      d.fillRect(sx,sy,size,size);
-      if(size===3){d.globalAlpha*=.4;d.fillRect(sx-2,sy+1,7,1);d.fillRect(sx+1,sy-2,1,7)}
+      if(size===2)d.globalAlpha*=.7;
+      d.fillRect(sx,sy,PX,PX);
+      if(size===3){d.globalAlpha*=.3;d.fillRect(sx-PX,sy,PX*3,PX);d.fillRect(sx,sy-PX,PX,PX*3)}
     }
     d.globalAlpha=1;
-    for(let v=-9;v<=9;v++)for(let u=-9;u<=9;u++){
-      const r=Math.hypot(u,v),bite=Math.hypot(u-4.2,v+1.8);
-      if(r>8.7||bite<7.9)continue;
-      d.fillStyle=bite<8.9?'#cdbf9f':r>8&&u<0?'#fff8e4':'#ffedc8';
-      d.fillRect(x+u*4-2,y+v*4-2,4,4);
+    for(let v=-18;v<=18;v++)for(let u=-18;u<=18;u++){
+      const r=Math.hypot(u,v)/1.5,bite=Math.hypot(u/1.5-5.6,v/1.5+2.4);
+      if(r>11.6||bite<10.5)continue;
+      d.fillStyle=bite<11.7?'#cdbf9f':r>10.7&&u<0?'#fff8e4':'#ffedc8';
+      d.fillRect(onGrid(x)+u*PX,onGrid(y)+v*PX,PX,PX);
     }
     drift(d,view===skyline?nightClouds:indigoClouds,t);
     d.restore();
-    if(view!==skyline)return; // the other plates cover the sky themselves
-    d.globalCompositeOperation='destination-out';
-    d.drawImage(outline,0,0,1774,887);
-    d.globalCompositeOperation='source-over';
+    if(view===skyline){ // the other plates cover the sky themselves
+      d.globalCompositeOperation='destination-out';
+      d.drawImage(outline,0,0,1774,887);
+      d.globalCompositeOperation='source-over';
+    }
+    show(d,skyScreen);
   }
   function daySky(t){
     const step=Math.floor(t*8);
@@ -441,33 +473,25 @@ const cityMotion = (() => {
       air.addColorStop(0,'#a6d7ea');air.addColorStop(.6,'#c9e6ec');air.addColorStop(1,'#fdeecb');
       d.fillStyle=air;d.fillRect(880,50,820,740);
     }
-    const g=d.createRadialGradient(x,y,0,x,y,430);
-    g.addColorStop(0,'rgba(255,243,196,.95)');g.addColorStop(.16,'rgba(255,236,176,.55)');
-    g.addColorStop(.5,'rgba(255,236,190,.2)');g.addColorStop(1,'rgba(255,240,205,0)');
-    d.fillStyle=g;d.fillRect(x-430,y-172,860,602);
+    d.fillStyle=rings(d.createRadialGradient(x,y,0,x,y,260),[[0,.8],[.3,.5],[.6,.22],[1,.06]],5)('255,238,182');
+    d.beginPath();d.arc(x,y,260,0,7);d.fill();
     // Broad shafts that lean and breathe very slowly.
     for(let i=0;i<9;i++){
       const a=.18+i*.35+.03*Math.sin(t*.11+i),spread=.045+.02*(i%3);
       const shaft=d.createRadialGradient(x,y,40,x,y,620);
-      shaft.addColorStop(0,'rgba(255,246,208,'+(.34+.07*Math.sin(t*.23+i*1.7))+')');shaft.addColorStop(1,'rgba(255,246,208,0)');
-      d.fillStyle=shaft;d.beginPath();d.moveTo(x,y);
+      d.fillStyle=rings(shaft,[[0,1],[1,.1]],5)('255,246,208',.3+.06*Math.sin(t*.23+i*1.7));d.beginPath();d.moveTo(x,y);
       d.lineTo(x+620*Math.cos(a-spread),y+620*Math.sin(a-spread));
       d.lineTo(x+620*Math.cos(a+spread),y+620*Math.sin(a+spread));d.fill();
     }
-    for(let v=-11;v<=11;v++)for(let u=-11;u<=11;u++){
-      const r=Math.hypot(u,v);
-      if(r>11)continue;
-      d.fillStyle=r>9.6?'#ffe08a':'#fff6cf';
-      d.fillRect(x+u*4-2,y+v*4-2,4,4);
+    for(let v=-22;v<=22;v++)for(let u=-22;u<=22;u++){
+      const r=Math.hypot(u,v)/1.5;
+      if(r>14.7)continue;
+      d.fillStyle=r>12.8?'#ffe08a':'#fff6cf';
+      d.fillRect(onGrid(x)+u*PX,onGrid(y)+v*PX,PX,PX);
     }
     drift(d,clouds,t);
     d.restore();
-  }
-  // Small pixel sprites on the plates' 2px grid.
-  function sprite(w,h,paint){
-    const el=document.createElement('canvas'),d=el.getContext('2d');
-    el.width=w;el.height=h;paint((color,x,y,a=1,b=1)=>{d.fillStyle=color;d.fillRect(x,y,a,b)});
-    return el;
+    show(d,skyScreen);
   }
   // Drawn by tools/scenes.py, one picture for night and one for day.
   const pictures=name=>['night','day'].map(time=>document.getElementById(name+'-'+time));
@@ -477,7 +501,7 @@ const cityMotion = (() => {
     // Cursors blinking on the desk's two screens.
     if(t%1.1<.62||reduce.matches){
       c.fillStyle=day?'#d9e6ea':'#dfe7ff';
-      c.fillRect(545,701,2.5,7);c.fillRect(223,747,2.5,7);
+      c.fillRect(546,702,3,6);c.fillRect(222,747,3,6);
     }
     // Steam: a few slow curls that thin out as they climb.
     for(let i=0;i<3;i++)for(let k=0;k<26;k++){
@@ -511,14 +535,14 @@ const cityMotion = (() => {
     const yellow=[['#c4761a','#e3a71c']],red=[['#7a1d2a','#ab302c']],white=[['#7b82ac','#d3d7d4']],green=[['#1f4552','#31766f']];
     const blue=[['#335f90','#3474a8'],['#959ec0','#dfe3e0']],city=[['#7c2832','#b23631'],['#9fa6c8','#e2e3dc']];
     const vehicles=[
-      vehicle('taxi',.636,0,135,[.155,.62],{pace:.24,paint:yellow,band:true}),
+      vehicle('taxi',.636,0,135,[.155,.62],{sign:{at:.064,room:.62,texts:['TAKSİ']},pace:.24,paint:yellow,band:true}),
       vehicle('hatch',.636,12,135,[.115,.6],{pace:.24,paint:red,hatch:true}),
       vehicle('sedan',.636,24,135,[.155,.62],{pace:.24,paint:white}),
-      vehicle('dolmus',.859,5,143,[.11,.68],{wait:5,paint:blue,long:3,panes:4}),
-      vehicle('bus',.859,22.5,155,[.11,.62],{wait:7.5,paint:city,long:4.4,panes:6}),
-      vehicle('front-taxi',.369,3,135,[.16,.61],{pace:.34,facing:true,paint:yellow,band:true}),
+      vehicle('dolmus',.859,5,143,[.11,.68],{sign:{at:.1125,room:.84,texts:['KIZILAY ULUS','KIZILAY']},wait:5,paint:blue,long:3,panes:4}),
+      vehicle('bus',.859,22.5,155,[.11,.62],{sign:{at:.126,room:.8,lit:true,texts:['104 BEYTEPE','104']},wait:7.5,paint:city,long:4.4,panes:6}),
+      vehicle('front-taxi',.369,3,135,[.16,.61],{sign:{at:.064,room:.62,texts:['TAKSİ']},pace:.34,facing:true,paint:yellow,band:true}),
       vehicle('front-sedan',.369,20,135,[.16,.61],{pace:.34,facing:true,paint:green}),
-      vehicle('front-dolmus',.156,11,143,[.16,.66],{pace:.34,facing:true,paint:blue,long:3,panes:4})
+      vehicle('front-dolmus',.156,11,143,[.16,.66],{sign:{at:.1175,room:.84,texts:['ULUS KIZILAY','ULUS']},pace:.34,facing:true,paint:blue,long:3,panes:4})
     ];
     // Where a vehicle is, some seconds after it set off: how near, how far it has
     // sunk behind the crest (0 to 1), and what its lights are doing.
@@ -544,27 +568,59 @@ const cityMotion = (() => {
     }
     function beam(x,y,r,color,strength){
       const g=c.createRadialGradient(x,y,0,x,y,r);
-      g.addColorStop(0,`rgba(${color},${strength})`);g.addColorStop(1,`rgba(${color},0)`);
-      c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);
+      c.fillStyle=rings(g,[[0,1],[1,0]],3)(color,strength*.8);c.fillRect(x-r,y-r,r*2,r*2);
+    }
+    // Roof signs, in letters of a few blocks. The panel is always there and grows with
+    // the vehicle; it carries the longest text it has room for, or none while far away.
+    const letters={T:'xxx.x..x..x..x.',A:'.x.x.xxxxx.xx.x',K:'x.xx.xxx.x.xx.x',S:'.xxx...x...xxx.',I:'xxxxx',İ:'x.xxx',Z:'xxx..x.x.x..xxx',L:'x..x..x..x..xxx',
+      Y:'x.xx.x.x..x..x.',U:'x.xx.xx.xx.xxxx',B:'xx.x.xxx.x.xxx.',E:'xxxx..xx.x..xxx',P:'xx.x.xxx.x..x..',1:'.xxx.x.x.x',0:'xxxx.xx.xx.xxxx',4:'x.xx.xxxx..x..x',' ':'.....'};
+    const lettersWide=text=>[...text].reduce((sum,ch)=>sum+letters[ch].length/5+1,-1);
+    function sign(x,y,room,texts,tone,panel){
+      const w=Math.max(2,Math.round(room/PX)),full=lettersWide(texts[0])+2,text=texts.find(each=>lettersWide(each)+2<=w);
+      const size=Math.max(1,Math.floor(w/full)); // letters double once there is room
+      const h=text?Math.max(7,Math.min(7*size+2,Math.round(w*7/full))):Math.max(1,Math.min(6,Math.round(w*6/(lettersWide(texts[texts.length-1])+2))));
+      const left=Math.round(x/PX-w/2),top=Math.round(y/PX-h/2)+1;
+      c.fillStyle=panel;c.fillRect(left*PX,(top-1)*PX,w*PX,h*PX);
+      if(!text){ // too far to read: a row of specks where the letters will be
+        c.fillStyle=tone;const rows=h>4?2:1;
+        if(h>2)for(let k=1;k<w-1;k+=k%4===2?2:1)c.fillRect((left+k)*PX,(top-1+Math.floor((h-rows)/2))*PX,PX,rows*PX);
+        return;
+      }
+      let at=left+Math.floor((w-lettersWide(text)*size)/2);
+      const first=top-1+Math.round((h-5*size)/2),b=size*PX;
+      c.fillStyle=tone;
+      for(const ch of text){
+        const bits=letters[ch],across=bits.length/5;
+        for(let k=0;k<bits.length;k++)if(bits[k]==='x')c.fillRect(at*PX+k%across*b,first*PX+Math.floor(k/across)*b,b,b);
+        at+=(across+1)*size;
+      }
     }
     // The end nearest to us is a picture; the side that shows is built here, as
     // a solid reaching back towards the point where the lanes meet.
+    // Each vehicle is set in blocks on a sheet of its own, then laid down exactly
+    // where it is, so it keeps its pixels but glides instead of hopping between them.
+    // It is redrawn at a new size only every 7%, and scaled smoothly in between.
+    const sheet=grid(true),coarse=grid();
+    sheet.imageSmoothingQuality='high';coarse.imageSmoothingEnabled=false;
     function drive(t,v,at){
       const img=v.img[day?1:0];
       if(!ready(img))return;
-      const size=sizeAt(at.near),w=v.wide*size,tall=img.naturalHeight/img.naturalWidth,h=w*tall;
+      const exact=Math.max(PX,v.wide*sizeAt(at.near)),w=Math.max(PX*2,Math.round(Math.exp(Math.round(Math.log(exact)/.07)*.07)/PX/2)*PX*2),size=w/v.wide,tall=img.naturalHeight/img.naturalWidth,h=w*tall;
       const pulledIn=v.wait?.033*Math.exp(-((Math.log(at.near/stop)/.5)**2)):0;
-      const ground=groundAt(at.near),x=laneAt(v.lane+pulledIn,ground),y=ground+at.sunk*h*1.05;
+      const ground=groundAt(at.near),realX=laneAt(v.lane+pulledIn,ground),realY=ground+at.sunk*h*1.05,x=onGrid(realX),y=onGrid(realY);
       const reach=(v.long||(v.hatch?2.05:2.35))*v.wide/135/8.5*size;
-      const vx=(vanish[0]-x)*size/at.near,vy=(vanish[1]-ground)*size/at.near;
+      const vx=(vanish[0]-realX)*size/at.near,vy=(vanish[1]-ground)*size/at.near;
       const shrink=back=>1/(1+reach*back);
       // across: -.5 to .5 of the width; up: in widths; back: 0 this end, 1 the far one.
       const point=(across,up,back)=>{const k=shrink(back);return [x+vx*(1-k)+across*w*k,y+vy*(1-k)-up*w*k]};
       const shape=(points,tone)=>{c.fillStyle=tone;c.beginPath();for(const p of points)c.lineTo(...point(...p));c.closePath();c.fill()};
       const n=day?1:0,side=x<vanish[0]?1:-1;
+      const far=[point(-.8,0,1),point(.8,1.35,1)],even=(n,most)=>Math.min(most,Math.max(0,Math.round(n/PX)*PX));
+      const x0=even(Math.min(x-w*.8,far[0][0]),1774),x1=even(Math.max(x+w*.8,far[1][0]),1774),y0=even(Math.min(y-Math.max(h,w)*1.35,far[1][1]),888),y1=even(y+Math.max(w*.3,90*size),888);
+      if(x1<=x0||y1<=y0)return;
+      const road=c;c=sheet;c.clearRect(0,0,1774,888); // all of it, or a neighbour's edge bleeds in
       c.save();
-      if(at.sunk){c.beginPath();c.rect(0,0,1774,ground+1);c.clip()}
-      else{
+      if(!at.sunk){
         c.globalAlpha=day?.32:.6;
         shape([[-.5,0,-.03],[.5,0,-.03],[.53,0,.5],[.5,0,1.03],[-.5,0,1.03],[-.53,0,.5]],day?'#39434a':'#03041a');
         if(!day)for(const s of [-1,1])for(let k=0;k<20;k++){
@@ -676,12 +732,23 @@ const cityMotion = (() => {
         c.drawImage(img,0,0,iw,ih*cut,cx-w*k/2,cy-h*k,w*k,h*k*cut);
         const join=.4;c.drawImage(img,0,ih*join,iw,ih*(keep-join),x-w/2,y-h*(1-join),w,h*(keep-join));
       }
+      if(v.sign){
+        const k=v.panes?1:shrink(set),cx=v.panes?x:x+vx*(1-k),cy=v.panes?y:y+vy*(1-k);
+        sign(cx,cy-h*k*(1-v.sign.at),w*k*v.sign.room,v.sign.texts,v.sign.lit?'#ffb338':'#14141c',v.sign.lit?['#10121f','#23282a'][n]:['#ffe9b0','#fff6d8'][n]);
+      }
       for(const s of [-1,1]){
         const lx=x+s*w*(.5-v.lamp[0]),ly=y-h+h*v.lamp[1];
-        if(v.facing&&!day){beam(lx,ly,w*.34,'255,236,190',.75);beam(lx,ly,w*.11,'255,255,240',1)}
-        if(at.braking)beam(lx,ly,w*(day?.1:.2),'255,60,40',day?.5:.75);
-        if(at.blink===s&&t%.8<.45)beam(lx,ly,w*(day?.13:.2),'255,190,50',.9);
+        if(v.facing&&!day){beam(lx,ly,w*.2,'255,236,190',.55);beam(lx,ly,w*.09,'255,255,240',1)}
+        if(at.braking)beam(lx,ly,w*(day?.07:.12),'255,60,40',day?.45:.65);
+        if(at.blink===s&&t%.8<.45)beam(lx,ly,w*(day?.09:.12),'255,190,50',.9);
       }
+      c.restore();c=road;
+      const box=[x0,y0,x1-x0,y1-y0],cells=box.map(n=>n/PX),k=exact/w;
+      coarse.clearRect(0,0,1774,888);coarse.drawImage(sheet.canvas,...box,...box);
+      sheet.clearRect(0,0,1774,888);sheet.imageSmoothingEnabled=false;sheet.drawImage(coarse.canvas,...cells,...box);sheet.imageSmoothingEnabled=true;
+      c.save();
+      if(at.sunk){c.beginPath();c.rect(0,0,1774,ground+1);c.clip()}
+      c.drawImage(sheet.canvas,...box,realX+(x0-x)*k,realY+(y0-y)*k,box[2]*k,box[3]*k);
       c.restore();
     }
     // People at the stop. Each has a list of [second, x, y] to pass through; the
@@ -709,7 +776,7 @@ const cityMotion = (() => {
       // and one who gets off it and walks home
       {look:6,path:[[35,...door],[36.6,1494,740],[44,1800,824]]}
     ];
-    const mix=(a,b,k)=>{const at=n=>[1,3,5].map(i=>parseInt(n.slice(i,i+2),16)),u=at(a),v=at(b);return `rgb(${u.map((n,i)=>Math.round(n+(v[i]-n)*k))})`};
+    const mix=(a,b,k)=>{const at=n=>n[0]==='#'?[1,3,5].map(i=>parseInt(n.slice(i,i+2),16)):n.match(/\d+/g).map(Number),u=at(a),v=at(b);return `rgb(${u.map((n,i)=>Math.round(n+(v[i]-n)*k))})`};
     const atNight=looks.map(look=>Object.fromEntries(Object.entries(look).map(([part,tone])=>[part,mix(tone,'#141a45',.5)])));
     function walk(t,who,age){
       const path=who.path;
@@ -718,24 +785,56 @@ const cityMotion = (() => {
       const [a,b]=[path[k],path[k+1]],u=(age-a[0])/(b[0]-a[0]),x=a[1]+(b[1]-a[1])*u,y=a[2]+(b[2]-a[2])*u;
       const moving=a[1]!==b[1]||a[2]!==b[2],side=Math.sign(b[1]-a[1])*Math.min(1,Math.abs(b[1]-a[1])/40);
       const size=sizeAt((y-650)/82)/sizeAt(1.1),h=104*size,tones=(day?looks:atNight)[who.look],skin=day?'#e2b594':'#8d6a72';
-      const beat=t*(who.run?11:6.5)+who.look,swing=moving?(who.run?.2:.13)*h:0,bob=moving?Math.abs(Math.sin(beat))*h*(who.run?.035:.012):Math.sin(t*1.3+who.look)*h*.003;
-      const limb=(points,width,tone)=>{c.lineWidth=width*h;c.strokeStyle=tone;c.beginPath();points.forEach(([px,py],i)=>c[i?'lineTo':'moveTo'](x+px*h,y-bob-py*h));c.stroke()};
-      c.save();c.lineCap=c.lineJoin='round';
-      c.globalAlpha=day?.25:.5;c.fillStyle=day?'#39434a':'#03041a';c.beginPath();c.ellipse(x,y,h*.16,h*.035,0,0,7);c.fill();c.globalAlpha=1;
-      const lean=moving&&who.run?.05:0,dx=side||.35; // going straight up, legs lift rather than swing
-      for(const leg of [1,-1]){
-        const s=Math.sin(beat)*leg*swing/h,lift=moving?Math.max(0,Math.cos(beat)*leg)*(who.run?.13:.05):0;
-        limb([[leg*.032,.47],[leg*.035+s*dx*.6,.25+lift*.5],[leg*.04+s*dx-lift*side*.8,.03+lift]],.066,tones.legs);
+      // Built from whole blocks and moved in eight steps, like an old sprite sheet:
+      // square head, flat shoulders, and limbs that bend at a marked knee and elbow.
+      const tall=Math.max(9,Math.round(h/PX)),part=n=>Math.round(n*tall),least=(n,m)=>Math.max(m,part(n));
+      const eighth=Math.PI/4,beat=(Math.floor((t*(who.run?11:6.5)+who.look)/eighth)+.5)*eighth;
+      const bob=moving&&Math.abs(Math.sin(beat))>.7?1:0,X=Math.round(x)/PX,Y=Math.round(y)/PX;
+      const put=(bx,by,w,h,tone)=>{c.fillStyle=tone;c.fillRect((X+bx)*PX,(Y-by-h)*PX,w*PX,h*PX)}; // by counts up from the ground
+      const dark=(tone,k)=>mix(tone,day?'#1d2430':'#05061a',k),light=(tone,k)=>mix(tone,day?'#fff3dc':'#8e96d8',k);
+      const bone=([ax,ay],[bx,by],thick,tone)=>{
+        const steps=Math.max(Math.abs(bx-ax),Math.abs(by-ay),1);
+        for(let k=0;k<=steps;k++)put(Math.round(ax+(bx-ax)*k/steps-thick/2),Math.round(ay+(by-ay)*k/steps),thick,thick,tone);
+      };
+      c.save();
+      c.globalAlpha=day?.25:.5;put(-least(.15,2),-1,least(.3,4),least(.04,1),day?'#39434a':'#03041a');c.globalAlpha=1;
+      const run=moving&&who.run,dx=side||.35,swing=moving?(run?.2:.13):0; // going straight up, legs lift rather than swing
+      const leg=least(.075,2),sleeve=least(.06,2),body=least(.2,4),hip=part(.46),neck=part(.79);
+      const legTo=(s,tone)=>{
+        const go=Math.sin(beat)*s*swing,lift=moving?Math.max(0,Math.cos(beat)*s)*(run?.14:.06):0,gap=.045*s;
+        const knee=[part(gap+go*dx*.6+(run?side*lift*.5:0)),part(.24+lift*.5)],foot=[part(gap+go*dx-lift*side*.8),part(.03+lift)];
+        bone([part(gap),hip],knee,leg,tone);bone(knee,foot,leg,tone);
+        put(Math.round(knee[0]-leg/2),knee[1],leg,Math.max(1,Math.round(leg/2)),light(tone,.28));
+        put(Math.round(foot[0]-leg/2)+(side<0?-1:0),Math.max(0,foot[1]-1),leg+(side?1:0),least(.04,1),day?'#26262b':'#05061a');
+      };
+      const armTo=(s,tone)=>{
+        const go=-Math.sin(beat)*s*swing,bent=run?.12:0,at=s*(body/2/tall+.015);
+        const elbow=[part(at+s*.02+go*dx*.7),part(.6)],hand=[part(at+go*dx*1.4+bent*dx),part(.47+bent*1.3)];
+        bone([part(at),neck-sleeve],elbow,sleeve,tone);bone(elbow,hand,sleeve,tone);
+        put(Math.round(elbow[0]-sleeve/2),elbow[1],sleeve,1,light(tone,.3));
+        put(Math.round(hand[0]-sleeve/2),hand[1]-1,sleeve,least(.045,1),skin);
+      };
+      legTo(1,dark(tones.legs,.3));legTo(-1,tones.legs);
+      const left=-Math.floor(body/2)+(run?Math.sign(side):0);
+      armTo(-1,dark(tones.coat,.3));
+      put(left,hip+bob,body,neck-hip,tones.coat);                            // coat
+      put(left+body-least(.05,1),hip+bob,least(.05,1),neck-hip,dark(tones.coat,.25)); // its far side in shade
+      put(left,hip+bob,body,1,dark(tones.coat,.4));put(left,neck-1+bob,body,1,light(tones.coat,.25)); // hem, shoulders
+      if(tones.bag){
+        const b=least(.11,3);
+        for(let k=0;k<neck-hip-1;k++)put(left+Math.round(k*(body-1)/(neck-hip-1)),hip+1+k+bob,1,1,dark(tones.bag,.35));
+        put(left-Math.round(b*.6),hip-Math.round(b*.4)+bob,b,b,tones.bag);put(left-Math.round(b*.6),hip-Math.round(b*.4)+b-1+bob,b,1,light(tones.bag,.3));
       }
-      const arm=(leg,tone)=>{const s=-Math.sin(beat)*leg*swing/h,bent=moving&&who.run?.1:0;
-        limb([[leg*.085+lean*dx,.78],[leg*.115+s*dx*.7,.62],[leg*.1+s*dx*1.3+bent*dx,.5+bent*1.3]],.05,tone)};
-      arm(-1,tones.coat);
-      limb([[lean*dx,.765],[0,.5]],.185,tones.coat);
-      if(tones.bag)limb([[-.075,.56],[-.075,.5]],.1,tones.bag);
-      arm(1,tones.coat);
-      const hx=x+lean*1.5*dx*h,hy=y-bob-.925*h;
-      c.fillStyle=skin;c.beginPath();c.arc(hx,hy,h*.068,0,7);c.fill();
-      c.fillStyle=tones.hair;c.beginPath();c.arc(hx-side*h*.012,hy-h*.014,h*.07,Math.PI*.95,Math.PI*2.05);c.fill();
+      armTo(1,tones.coat);
+      const head=least(.135,3),hl=-Math.floor(head/2)+(run?Math.sign(side):0),hb=neck+1+bob,hair=Math.max(1,Math.round(head*.4));
+      put(hl+1,neck+bob,Math.max(1,head-2),1,dark(skin,.2));                  // neck
+      put(hl,hb,head,head,skin);
+      put(hl,hb+head-hair,head,hair+1,tones.hair);
+      const profile=Math.abs(side)>.4,eye=dark(skin,.75),level=hb+Math.floor(head/2)-(head>5?0:1);
+      if(profile)put(side<0?hl+head-Math.max(1,hair-1):hl,hb+1,Math.max(1,hair-1),head-1,tones.hair); // seen from the side
+      else if(moving)put(hl,hb+1,head,head-1,tones.hair);                     // from behind
+      else if(head>3)for(const e of [1,head-2])put(hl+e,level,1,1,eye);       // waiting, facing the traffic
+      if(profile&&head>3)put(side<0?hl+1:hl+head-2,level,1,1,eye);
       c.restore();
     }
     // Posts that stand between us and the pavement: [x, width, top, foot].
@@ -759,73 +858,78 @@ const cityMotion = (() => {
       c.save();c.beginPath();c.rect(0,0,1774,867);c.clip(); // behind our own dashboard
       for(const [,paint] of seen.sort((a,b)=>a[0]-b[0]))paint();
       if(!narrow.matches){ // wide screens fade the road into the dial
-        const fade=c.createLinearGradient(0,815,0,867);
+        const fade=c.createLinearGradient(0,842,0,867);
         fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(1,'#000');
-        c.globalCompositeOperation='destination-out';c.fillStyle=fade;c.fillRect(0,815,1774,52);
+        c.globalCompositeOperation='destination-out';c.fillStyle=fade;c.fillRect(0,842,1774,25);
       }
       c.restore();
     }
     return {draw:road,tune:now=>{departed=now},images:vehicles.flatMap(v=>v.img),get since(){return departed}};
   })();
-  // The flag over the castle: 1.5 to 1, crescent and star, drawn flat and
-  // then waved one column at a time.
-  const flag=sprite(60,40,p=>{
-    for(let y=0;y<40;y++)for(let x=0;x<60;x++){
-      const u=x+.5,v=y+.5-20;
-      const moon=Math.hypot(u-20,v)<10&&Math.hypot(u-22.5,v)>8;
-      let a=Math.atan2(v,32.2-u)/(2*Math.PI/5);a=Math.abs(a-Math.round(a))*2*Math.PI/5;
-      const r=Math.hypot(u-32.2,v),star=r*Math.cos(a)+r*Math.sin(a)*3.08<5.2;
-      p(moon||star?'#ffffff':'#e30a17',x,y);
-    }
-  });
+  // The flag over the castle: a crescent and star in blocks, waved by the column.
+  const flag=['...............','...............','....####.......','...##..#.......','..##.....#.....','..##....###....',
+    '..##.....#.....','...##..#.......','....####.......','...............','...............'];
   // Ankara Kalesi stands on the far left summit. Narrow screens crop that
   // side away, so there it moves to the leftmost hill still in view.
   const castles=pictures('castle');
   const narrow=matchMedia('(max-width:900px),(max-height:570px) and (orientation:landscape)');
   function castle(t){
-    const el=castles[day?1:0],[x,y]=narrow.matches?[833,484]:[-10,500];
+    const el=castles[day?1:0],[x,y]=narrow.matches?[834,482]:[-10,500];
     if(!ready(el))return;
     // Between hills only the rock is needed, not the whole summit.
-    if(narrow.matches)c.drawImage(el,22,0,106,80,x+22,y,106,80);else c.drawImage(el,x,y);
+    if(narrow.matches)c.drawImage(el,20,0,110,82,x+20,y,110,82);else c.drawImage(el,x,y);
+    const px=onGrid(x+76),py=onGrid(y+10);
     for(let i=0;i<15;i++){
-      const u=i/14,phase=u*5.4-t*3.1,lift=Math.round(Math.sin(phase)*1.8*u+u*u*2);
-      const px=x+76+i*2,py=y+9+lift,fold=Math.cos(phase)*u;
-      c.drawImage(flag,i*4,0,4,40,px,py,2,20);
+      const u=i/14,phase=u*5.4-t*3.1,top=py+onGrid(Math.sin(phase)*2.2*u+u*u*2);
       // Folds, and a softer red once the sun is down.
-      c.globalAlpha=(day?0:.16)+Math.max(0,fold)*.26;c.fillStyle='#2a0418';c.fillRect(px,py,2,20);
-      c.globalAlpha=1;
+      const fold=(day?0:.16)+Math.max(0,Math.cos(phase)*u)*.26;
+      for(let k=0;k<11;k++){c.fillStyle=flag[k][i]==='#'?'#ffffff':'#e30a17';c.fillRect(px+i*PX,top+k*PX,PX,PX)}
+      c.globalAlpha=fold;c.fillStyle='#2a0418';c.fillRect(px+i*PX,top,PX,11*PX);c.globalAlpha=1;
     }
   }
   function rooftop(t){
     castle(t);
-    const x=1236,ledge=698;
-    // The tail hangs over the edge and swings now and then.
-    const swing=Math.sin(t*1.15)*(.45+.55*Math.sin(t*.19)**2);
-    const el=cats[day?1:0];
+  }
+  // The cat sits closest to us, so it is drawn straight onto the page
+  // once everything behind it is there.
+  function cat(t){
+    const x=1236,ledge=698,el=cats[day?1:0],S=2;
     if(!ready(el))return;
-    const tail=[];
+    // The tail hangs over the edge and swings now and then.
+    const swing=Math.sin(t*1.15)*(.45+.55*Math.sin(t*.19)**2),tail=[];
     for(let k=0;k<=40;k++){
       const u=k/40;
-      tail.push([x+57+12*Math.sin(u*2.4)+swing*20*u*u-(u>.7?(u-.7)*56:0),ledge-9+u*74-(u>.78?(u-.78)*52:0),4.6-1.5*u]);
+      tail.push([(x+57+12*Math.sin(u*2.4)+swing*20*u*u-(u>.7?(u-.7)*56:0))/S,(ledge-9+u*74-(u>.78?(u-.78)*52:0))/S,(4.6-1.5*u)/S]);
     }
-    for(const [dx,tone] of [[-1.6,day?'#94796a':'#e08a40'],[0,day?'#2b2527':'#070817']]){
-      c.fillStyle=tone;c.beginPath();
-      for(const [a,b,w] of tail){c.moveTo(a+dx+w,b);c.arc(a+dx,b,w,0,7)}
-      c.fill();
+    for(const [dx,dy,tone] of [[1,0,day?'#54474b':'#2c3770'],[0,-1,day?'#a88a79':'#f39a48'],[-1,0,day?'#a88a79':'#f39a48'],[0,0,day?'#2b2527':'#0a0b1e']]){
+      screen.fillStyle=tone;
+      for(const [a,b,r] of tail)for(let row=Math.ceil(b-r);row<=b+r;row++){
+        const half=Math.sqrt(r*r-(row-b)**2),left=Math.round(a-half);
+        screen.fillRect((left+dx)*S,(row+dy)*S,Math.max(1,Math.round(a+half)-left)*S,S);
+      }
     }
-    c.drawImage(el,x,ledge-106,72,108);
+    screen.imageSmoothingEnabled=false;screen.drawImage(el,x,ledge-106,72,108);
     // An ear flicks every few seconds.
-    if(t%6.5>6.28&&!reduce.matches){c.fillStyle=day?'#2b2527':'#070817';c.beginPath();c.moveTo(x+33,ledge-90);c.lineTo(x+49,ledge-99);c.lineTo(x+44,ledge-80);c.fill()}
+    if(t%6.5>6.28&&!reduce.matches){
+      screen.fillStyle=day?'#2b2527':'#0a0b1e';
+      [[23,2],[21,4],[19,5],[18,6],[18,5],[18,5]].forEach(([i,w],j)=>screen.fillRect(x+i*S,ledge-100+j*S,w*S,S));
+    }
+  }
+  function present(now){
+    // the street has set its own blocks already
+    if(place===1){screen.clearRect(0,0,1774,887);screen.drawImage(c.canvas,0,0)}else show(c,screen);
+    beacon(now);if(place===3)cat(elapsed);
   }
   const stage={0:windowsill,1:street.draw,3:rooftop};
   let frame=0,last=null,elapsed=0;
   function update(now){
-    if(last===null||now-last>=1000/32){
+    if(last===null||now-last>=(place===1?15:1000/32)){
       if(last!==null)elapsed+=Math.min(now-last,100)/1000;
       last=now;
       (day?daySky:nightSky)(elapsed);
       if(view===skyline){windows(elapsed);apartment(elapsed);traffic(elapsed);sky(elapsed,now)}
-      else{c.clearRect(0,0,1774,887);stage[place](elapsed);waves(now)}
+      else{c.clearRect(0,0,1774,887);stage[place](elapsed)}
+      present(now);
     }
     frame=requestAnimationFrame(update);
   }
@@ -833,10 +937,11 @@ const cityMotion = (() => {
     cancelAnimationFrame(frame);
     signal=codeStart=-1;last=null;plane=null;
     if(document.hidden)return;
-    c.clearRect(0,0,canvas.width,canvas.height);
+    c.clearRect(0,0,1774,887);
     lastSky=-1;
     (day?daySky:nightSky)(elapsed);
     if(view!==skyline)stage[place](elapsed);
+    present();
     if(reduce.matches)return;
     if(view===skyline)for(const room of [...rooms,desk,kitchen])paintRoom(room,room.shade);
     if(view===skyline)for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
