@@ -497,17 +497,23 @@ const cityMotion = (() => {
     // lane: 0 is the left kerb, 1 the right one, as in tools/scenes.py.
     const groundAt=near=>650+82*near;
     const laneAt=(lane,y)=>(1104-7.667*(y-664))*(1-lane)+(1260+2.677*(y-662))*lane;
-    const sizeAt=near=>1.45*near**.9/(1+.45*near**.6);
+    // In step with the road, so a car's edges run along its lane. Only right up
+    // close does it stop growing, to leave room for the rest of the picture.
+    const sizeAt=near=>near/(1+(near/2.2)**4)**.25;
+    const vanish=[1224,649]; // where all the lanes meet
     const vehicle=(name,lane,at,wide,lamp,more)=>({img:pictures(name),lane,at,wide,lamp,...more});
+    // Colours are [night, day]: bodywork, then the part above the waistline.
+    const yellow=[['#c4761a','#e3a71c']],red=[['#7a1d2a','#ab302c']],white=[['#7b82ac','#d3d7d4']],green=[['#1f4552','#31766f']];
+    const blue=[['#335f90','#3474a8'],['#959ec0','#dfe3e0']],city=[['#7c2832','#b23631'],['#9fa6c8','#e2e3dc']];
     const vehicles=[
-      vehicle('taxi',.636,0,135,[.155,.62],{pace:.24}),
-      vehicle('hatch',.636,12,135,[.115,.6],{pace:.24}),
-      vehicle('sedan',.636,24,135,[.155,.62],{pace:.24}),
-      vehicle('dolmus',.859,5,143,[.11,.68],{wait:5}),
-      vehicle('bus',.859,22.5,155,[.11,.62],{wait:7.5}),
-      vehicle('front-taxi',.369,3,135,[.16,.61],{pace:.34,facing:true}),
-      vehicle('front-sedan',.369,20,135,[.16,.61],{pace:.34,facing:true}),
-      vehicle('front-dolmus',.156,11,143,[.16,.66],{pace:.34,facing:true})
+      vehicle('taxi',.636,0,135,[.155,.62],{pace:.24,paint:yellow,band:true}),
+      vehicle('hatch',.636,12,135,[.115,.6],{pace:.24,paint:red,hatch:true}),
+      vehicle('sedan',.636,24,135,[.155,.62],{pace:.24,paint:white}),
+      vehicle('dolmus',.859,5,143,[.11,.68],{wait:5,paint:blue,long:3,panes:4}),
+      vehicle('bus',.859,22.5,155,[.11,.62],{wait:7.5,paint:city,long:4.4,panes:6}),
+      vehicle('front-taxi',.369,3,135,[.16,.61],{pace:.34,facing:true,paint:yellow,band:true}),
+      vehicle('front-sedan',.369,20,135,[.16,.61],{pace:.34,facing:true,paint:green}),
+      vehicle('front-dolmus',.156,11,143,[.16,.66],{pace:.34,facing:true,paint:blue,long:3,panes:4})
     ];
     // Where a vehicle is, some seconds after it set off: how near, how far it has
     // sunk behind the crest (0 to 1), and what its lights are doing.
@@ -536,28 +542,140 @@ const cityMotion = (() => {
       g.addColorStop(0,`rgba(${color},${strength})`);g.addColorStop(1,`rgba(${color},0)`);
       c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);
     }
+    // The end nearest to us is a picture; the side that shows is built here, as
+    // a solid reaching back towards the point where the lanes meet.
     function drive(t,v,at){
       const img=v.img[day?1:0];
       if(!ready(img))return;
-      const size=sizeAt(at.near),w=v.wide*size,h=w*img.naturalHeight/img.naturalWidth;
+      const size=sizeAt(at.near),w=v.wide*size,tall=img.naturalHeight/img.naturalWidth,h=w*tall;
       const pulledIn=v.wait?.033*Math.exp(-((Math.log(at.near/stop)/.5)**2)):0;
       const ground=groundAt(at.near),x=laneAt(v.lane+pulledIn,ground),y=ground+at.sunk*h*1.05;
+      const reach=(v.long||(v.hatch?2.05:2.35))*v.wide/135/8.5*size;
+      const vx=(vanish[0]-x)*size/at.near,vy=(vanish[1]-ground)*size/at.near;
+      const shrink=back=>1/(1+reach*back);
+      // across: -.5 to .5 of the width; up: in widths; back: 0 this end, 1 the far one.
+      const point=(across,up,back)=>{const k=shrink(back);return [x+vx*(1-k)+across*w*k,y+vy*(1-k)-up*w*k]};
+      const shape=(points,tone)=>{c.fillStyle=tone;c.beginPath();for(const p of points)c.lineTo(...point(...p));c.closePath();c.fill()};
+      const n=day?1:0,side=x<vanish[0]?1:-1;
       c.save();
       if(at.sunk){c.beginPath();c.rect(0,0,1774,ground+1);c.clip()}
       else{
-        c.globalAlpha=day?.3:.6;c.fillStyle=day?'#39434a':'#03041a';c.beginPath();c.ellipse(x,y-2*size,w*.5,w*.05,0,0,7);c.fill();
-        if(!day)for(const side of [-1,1])for(let k=0;k<20;k++){
-          const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+side))*size;
+        c.globalAlpha=day?.32:.6;
+        shape([[-.5,0,-.03],[.5,0,-.03],[.53,0,.5],[.5,0,1.03],[-.5,0,1.03],[-.53,0,.5]],day?'#39434a':'#03041a');
+        if(!day)for(const s of [-1,1])for(let k=0;k<20;k++){
+          const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+s))*size;
           c.globalAlpha=(v.facing?.4:.7)*(1-k/20);c.fillStyle=v.facing?(k%3?'#b9a67c':'#ffe9b8'):k%3?'#c4231b':'#ff5638';
-          c.fillRect(x+side*w*(.5-v.lamp[0])-wide,y+(4+k*4)*size,wide*2,Math.max(.6,2*size));
+          c.fillRect(x+s*w*(.5-v.lamp[0])-wide,y+(4+k*4)*size,wide*2,Math.max(.6,2*size));
+        }
+        c.globalAlpha=1;
+      }
+      const body=v.paint[0][n],upper=(v.paint[1]||v.paint[0])[n],glass=['#161c42','#3a5059'][n],shine=['#2a3468','#6c8a95'][n],black=['#05060f','#1f2224'][n],seam=['#0d1030','#00000030'][n];
+      const edge=(v.panes?.453:.462)*side,flank=(points,tone,across=edge)=>shape(points.map(([back,up,a])=>[a===undefined?across:a*side,up,back]),tone);
+      // Wheels are solid too, so the pair at this end and the side agree.
+      const long=v.long||(v.hatch?2.05:2.35),rim=v.long>4?.19:v.panes?.17:.165,axles=v.long>4?[.2,.8]:v.panes?[.18,.8]:[.2,.79];
+      const round=(b,r)=>Array.from({length:18},(_,k)=>[b+Math.cos(k*Math.PI/9)*r/long,rim+Math.sin(k*Math.PI/9)*r]);
+      for(const b of [...axles].reverse())for(const s of [-side,side]){
+        if(s!==side&&b>.5)continue; // the far one at the other end would only show as a stray
+        const tyre=round(b,rim);
+        const out=Math.abs(edge),inn=out-.1,tread=['#030409','#111415'][n];
+        shape(tyre.map(([back,up])=>[s*inn,up,back]),tread);
+        tyre.forEach(([back,up],k)=>{const [b1,u1]=tyre[(k+1)%18];shape([[s*inn,up,back],[s*out,up,back],[s*out,u1,b1],[s*inn,u1,b1]],tread)});
+        shape(tyre.map(([back,up])=>[s*out,up,back]),black);
+      }
+      shape([[-.36,.1,.3],[-.36,.2,.3],[.36,.2,.3],[.36,.1,.3]],['#05060f','#24282a'][n]); // the dark underneath
+      // A car is closed all round: bonnet, boot and roof, then the far screen.
+      const f=v.facing,set=f?.25:v.hatch?.02:.13,to=f?.9:v.hatch?.76:.72;
+      const low=.425,high=.63,ins=.325,roof=.235;
+      const profile=f?[[0,.37],[.06,.39],[.3,.43],[.94,.42],[1,.37]]:[[0,.38],[.05,.42],[.74,.43],[.97,.37],[1,.31]];
+      const shoulder=u=>.462-Math.max(0,u-.35)*.95,bumper=['#23264a','#4b5357'][n];
+      if(!v.panes){
+        const deck=['#ffffff16','#ffffff3d'][n];
+        shape([[-.462,.13,1],[-.462,profile[4][1],1],[.462,profile[4][1],1],[.462,.13,1]],body);
+        for(let k=3;k>=0;k--){
+          const [b0,u0]=profile[k],[b1,u1]=profile[k+1],w0=shoulder(u0),w1=shoulder(u1),quad=[[-w0,u0,b0],[w0,u0,b0],[w1,u1,b1],[-w1,u1,b1]];
+          shape(quad,body);shape(quad,deck);
+        }
+        // Mirrors sit by the front pillar, the far one behind the cabin.
+        const mirror=s=>{const b=f?set+.04:to-.1;shape([[s*.36,.45,b],[s*.5,.45,b],[s*.515,.5,b],[s*.5,.545,b],[s*.42,.545,b]],upper);shape([[s*.43,.465,b-.004],[s*.495,.465,b-.004],[s*.505,.5,b-.004],[s*.495,.53,b-.004],[s*.44,.53,b-.004]],f?body:shine)};
+        if(!f)mirror(-side);
+        shape([[-ins,low,to],[-roof,high,to-.14],[roof,high,to-.14],[ins,low,to]],upper);
+        shape([[-roof,high,set],[roof,high,set],[roof,high,to-.14],[-roof,high,to-.14]],upper);
+        shape([[-ins,low,set],[-roof,high,set],[-roof,high,to-.14],[-ins,low,to]],upper);
+        shape([[ins,low,set],[roof,high,set],[roof,high,to-.14],[ins,low,to]],upper);
+        v.mirror=mirror;
+      }else{
+        const bus=v.long>4,top=bus?1.16:.97,a=bus?.425:.385,crown=bus?1.2:1.018,ca=bus?.385:.35,waist=bus?.63:.53;
+        shape([[-.455,.13,1],[-.455,waist,1],[.455,waist,1],[.455,.13,1]],body);
+        shape([[-.455,waist,1],[-a,top,1],[-ca,crown,1],[ca,crown,1],[a,top,1],[.455,waist,1]],upper);
+        shape([[-ca,crown,0],[ca,crown,0],[ca,crown,1],[-ca,crown,1]],upper);
+        for(const s of [-1,1])shape([[s*a,top,0],[s*ca,crown,0],[s*ca,crown,1],[s*a,top,1]],upper);
+        shape([[side*a,top,0],[side*ca,crown,0],[side*ca,crown,1],[side*a,top,1]],['#ffffff1c','#ffffff80'][n]);
+        if(bus){
+          const u=1.232;shape([[-.2,u,.5],[.2,u,.5],[.2,u,.02],[-.2,u,.02]],upper);
+          shape([[side*.2,crown,.02],[side*.2,u,.02],[side*.2,u,.5],[side*.2,crown,.5]],['#6f77a3','#b9c0bf'][n]);
+        }
+        const mh=bus?.86:.62,mirror=s=>{for(const u of [.1,-.03])shape([[s*.36,mh+u+.025,.97],[s*.53,mh+u+.025,.97],[s*.53,mh+u-.005,.97],[s*.36,mh+u-.005,.97]],black);shape([[s*.475,mh+.13,.97],[s*.545,mh+.13,.97],[s*.545,mh-.06,.97],[s*.475,mh-.06,.97]],black);shape([[s*.485,mh+.115,.968],[s*.535,mh+.115,.968],[s*.535,mh-.045,.968],[s*.485,mh-.045,.968]],shine)};
+        v.mirror=v.facing?()=>{}:mirror;v.mirror(-side);
+      }
+      if(side*(point(edge,.2,1)[0]-point(edge,.2,0)[0])>0){
+        flank([[.04,.1],[.04,.2],[.96,.2],[.96,.1]],['#05060f','#24282a'][n]);
+        if(v.panes){
+          const bus=v.long>4,top=bus?1.16:.97,waist=bus?.63:.53,a=bus?.425:.385;
+          flank([[0,.13],[0,waist],[1,waist],[1,.13]],body);
+          flank([[0,waist],[0,top,a],[1,top,a],[1,waist]],upper);
+          const lo=waist+.06,hi=bus?1.0:.86,slope=up=>.462-(.462-a)*(up-waist)/(top-waist);
+          for(let k=0;k<v.panes;k++){
+            const b0=.05+.9*k/v.panes,b1=.05+.9*(k+.86)/v.panes,b=b0+(b1-b0)*.45;
+            flank([[b0,lo,slope(lo)],[b0,hi,slope(hi)],[b1,hi,slope(hi)],[b1,lo,slope(lo)]],glass);
+            flank([[b0,lo,slope(lo)],[b0,hi,slope(hi)],[b,hi,slope(hi)],[b0+(b-b0)*.3,lo,slope(lo)]],shine);
+          }
+          flank([[0,.13],[0,.2],[1,.2],[1,.13]],seam);for(const b of [0,.965])flank([[b,.09],[b,bus?.142:.17],[b+.035,bus?.142:.17],[b+.035,.09]],bumper);
+          for(const b of bus?[.12,.46,.72]:[.3,.7])flank([[b,.2],[b,waist-.03],[b+.004,waist-.03],[b+.004,.2]],seam);
+          flank([[0,waist-.03],[0,waist],[1,waist],[1,waist-.03]],upper);
+        }else{
+          const from=set;
+          flank([[0,.13],...profile.map(([b,u])=>[b,Math.min(u,.35)]),[1,.13]],body);
+          for(let k=0;k<4;k++){
+            const [b0,u0]=profile[k],[b1,u1]=profile[k+1];
+            const strip=[[b0,Math.min(u0,.35)],[b0,u0,shoulder(u0)],[b1,u1,shoulder(u1)],[b1,Math.min(u1,.35)]];
+            flank(strip,body);flank(strip,['#ffffff10','#ffffff2b'][n]);
+          }
+          const at2=(u,up)=>ins-(ins-roof)*(up-low)/(high-low);
+          flank([[from,low,ins],[from,high,roof],[to-.14,high,roof],[to,low,ins]],upper);
+          const win=(b0,b1,lean0,lean1)=>{const l=low+.025,u=high-.03;
+            flank([[b0,l,at2(0,l)+.004],[b0+lean0,u,at2(0,u)+.004],[b1-lean1,u,at2(0,u)+.004],[b1,l,at2(0,l)+.004]],glass);
+            flank([[b0,l,at2(0,l)+.004],[b0+lean0,u,at2(0,u)+.004],[b0+lean0+.06,u,at2(0,u)+.004],[b0+.03,l,at2(0,l)+.004]],shine)};
+          const mid=(from+to)/2;win(from+.035,mid-.015,f?.03:.01,0);win(mid+.015,to-.04,0,.08);
+          for(const b of [from+.1,mid,to-.05])flank([[b,.16],[b,.41],[b+.008,.41],[b+.008,.16]],seam);
+          flank([[0,.13],[0,.19],[1,.19],[1,.13]],seam);for(const b of [0,.93])flank([[b,.11],[b,.18],[b+.07,.18],[b+.07,.11]],bumper);
+          if(v.band)for(let k=0;k<22;k++)flank([[k/22,.352+(k%2)*.014],[k/22,.366+(k%2)*.014],[(k+1)/22,.366+(k%2)*.014],[(k+1)/22,.352+(k%2)*.014]],black);
+        }
+        if(!f)v.mirror(side);
+        // Rims and arches only where enough of the side shows to carry them.
+        const seenSide=Math.abs(point(edge,.2,1)[0]-point(edge,.2,0)[0])/w;
+        for(const b of axles){
+          if(seenSide>.1)flank(round(b,rim+.02).filter(([,up])=>up>.13),['#05060f','#15181a'][n]);
+          flank(round(b,rim),['#10121f','#2a2e31'][n]);
+          if(seenSide>.1){
+            flank(round(b,rim*.64),day?'#c3c9ca':'#636a96');flank(round(b,rim*.5),day?'#8f979a':'#454b74');
+            flank(round(b,rim*.18),day?'#e4e8e8':'#8087b3');
+          }
         }
       }
-      c.globalAlpha=1;c.drawImage(img,x-w/2,y-h,w,h);
-      for(const side of [-1,1]){
-        const lx=x+side*w*(.5-v.lamp[0]),ly=y-h+h*v.lamp[1];
+      // The cabin of a car stands further back than its boot or bonnet.
+      const iw=img.naturalWidth,ih=img.naturalHeight;
+      const keep=v.long>4?.9325:v.panes?.9:.848;
+      if(v.panes)c.drawImage(img,0,0,iw,ih*keep,x-w/2,y-h,w,h*keep);
+      else{
+        const cut=.5,k=shrink(set),cx=x+vx*(1-k),cy=y+vy*(1-k);
+        c.drawImage(img,0,0,iw,ih*cut,cx-w*k/2,cy-h*k,w*k,h*k*cut);
+        const join=.4;c.drawImage(img,0,ih*join,iw,ih*(keep-join),x-w/2,y-h*(1-join),w,h*(keep-join));
+      }
+      for(const s of [-1,1]){
+        const lx=x+s*w*(.5-v.lamp[0]),ly=y-h+h*v.lamp[1];
         if(v.facing&&!day){beam(lx,ly,w*.34,'255,236,190',.75);beam(lx,ly,w*.11,'255,255,240',1)}
         if(at.braking)beam(lx,ly,w*(day?.1:.2),'255,60,40',day?.5:.75);
-        if(at.blink===side&&t%.8<.45)beam(lx,ly,w*(day?.13:.2),'255,190,50',.9);
+        if(at.blink===s&&t%.8<.45)beam(lx,ly,w*(day?.13:.2),'255,190,50',.9);
       }
       c.restore();
     }
