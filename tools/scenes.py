@@ -324,12 +324,43 @@ def road(t):
             if w>2:s.ell(x-w*.55,top(x)-3.5*z-w*1.1,x+w*.55,top(x)-3.5*z,'#7c5a58','#f1e3c4')
     s.poly([(0,397),(552,330),(552,333),(0,406)],'#12173f','#a2a6a3')
     s.poly([(0,388),(552,328),(552,330),(0,397)],'#34345e','#dccaa6');s.line([(0,397),(552,330)],'#c27a42','#fff6e0');s.line([(0,404),(552,332)],'#6f7098','#f7f3e8')
-    # lane marks
-    for off,dash in ((-95,0),(-310,0),(75,0)):
-        for k in range(12):
-            z0=1/(1+.5*k);z1=1/(1+.5*k+.2)
-            f=lambda z,w:(vx+(off+w)*z*1.15,vy+122*z)
-            if z0*122>4:s.poly([f(z0,-5),f(z0,5),f(z1,5),f(z1,-5)],'#d98a48' if off<0 else '#b9a8a8','#fffaf0')
+    # two lanes each way. f runs from the left kerb (0) to the right one (1);
+    # motion.js uses the same lanes to place the traffic
+    lx=lambda f,y:(552-7.667*(y-332))*(1-f)+(630+2.677*(y-331))*f
+    at=lambda f,z:(lx(f,326+122*z),326+122*z)
+    far=.043
+    def stripe(f,w,z0,z1,n='#8d90b4',d='#fffaf0'):
+        ys=[z0+(z1-z0)*k/8 for k in range(9)];s.poly([at(f-w,z) for z in ys]+[at(f+w,z) for z in reversed(ys)],n,d)
+    for a,b in ((.06,.25),(.275,.462),(.54,.735),(.76,.955)):   # wheel tracks
+        for m in (.28,.72):stripe(a+(b-a)*m,.014,far,1,'#0f133a','#989d9d')
+    for f in (.05,.97):stripe(f,.0035,far,1)
+    for f in (.2625,.7475):
+        for k in range(16):
+            z0=1.02/(1+.36*k);z1=1.02/(1+.36*k+.17)
+            if z1>far:stripe(f,.0045,z1,z0)
+    for f,z,flip in ((.636,.5,0),(.859,.5,0)):   # arrows on the tarmac
+        m=lambda u:z*(1+.0)*(1.28**(-u if flip else u))
+        col=('#7d81a8','#f3efe4')
+        s.poly([at(f-.007,m(1)),at(f+.007,m(1)),at(f+.007,m(-.2)),at(f-.007,m(-.2))],*col);s.poly([at(f-.026,m(-.2)),at(f+.026,m(-.2)),at(f,m(-1))],*col)
+    for k in range(9):   # yellow zigzag where the buses stop
+        a,b=.2+.028*k,.2+.028*(k+1);f0,f1=(.945,.915) if k%2 else (.915,.945)
+        s.poly([at(f0-.003,a),at(f0+.003,a),at(f1+.003,b),at(f1-.003,b)],'#b5803a','#f0b92a')
+    # planted median with a kerb
+    m0,m1=.475,.525;zs=[far+(1.02-far)*(k/30)**1.6 for k in range(31)];up=lambda f,z,h:(at(f,z)[0],at(f,z)[1]-h*z)
+    stripe(.455,.003,far,1.02);stripe(.545,.003,far,1.02)
+    s.poly([at(m0,z) for z in zs]+[at(m1,z) for z in reversed(zs)],'#2c3160','#b9b4a4')
+    s.poly([up(m0,z,5) for z in zs]+[up(m1,z,5) for z in reversed(zs)],'#4d5486','#f0eadb')
+    s.poly([up(m0+.007,z,5) for z in zs]+[up(m1-.007,z,5) for z in reversed(zs)],'#141a3c','#86ab5e')
+    for k in range(26):   # kerb stones, alternately dark
+        z0=1.02/(1+.2*k);z1=1.02/(1+.2*k+.1)
+        for a,b in ((m0,m0+.007),(m1-.007,m1)):s.poly([up(a,z0,5),up(b,z0,5),up(b,z1,5),up(a,z1,5)],'#3a4070','#d3cab6')
+    R=random.Random(77)
+    for k in range(34,-1,-1):   # clipped shrubs and flowers
+        z=1/(1+.17*k);x,y=up(.5+.006*R.uniform(-1,1),z,5);rr=10.5*z*R.uniform(.8,1.1)
+        s.tree(x,y-rr*.45,rr,k+300,0)
+        if z>.16:
+            for i in range(int(16*z)+2):
+                fx,fy=x+rr*R.uniform(-.9,.9),y-rr*R.uniform(-.1,1.0);s.ell(fx,fy,fx+1.3*z,fy+1.1*z,*R.choice((('#7a4560','#e8607a'),('#8c6a50','#ffd35a'),('#6d6f9c','#ffffff'))))
     # wet road, lit from the lamps
     lamps=[254/(1+.95*k) for k in range(5)]
     foot=lambda dx:((328+(vx+dx-628)*.3707)+(326+(vx+dx-640)*.2672))/2-.3   # middle of the pavement
@@ -354,6 +385,7 @@ def road(t):
     for dx in lamps:
         a=dx*.16;s.glow(vx+dx-a,foot(dx)-dx*1.1,dx*.16+3,dx*.12+3,'#ffa540',.75)
         s.glow(vx+dx,foot(dx),dx*.4,dx*.16,'#ff9435',.2)
+    bus_stop(s)
     # bonnet and wipers
     s.poly([(0,444),(0,438),(200,433),(640,433),(887,438),(887,444)],'#05061c','#49565c')
     s.line([(70,436),(180,427),(305,431)],'#03041a','#39454b',3);s.line([(600,433),(720,426),(850,433)],'#03041a','#39454b',3)
@@ -363,6 +395,35 @@ def road(t):
         for dx in lamps:g=np.maximum(g,np.exp(-(((xx-(vx+dx*.84))/(dx*.13+3))**2+((yy-(foot(dx)-dx*1.11))/(dx*.1+3))**2)*2))
         a[free]=np.dstack([np.full(yy.shape,255),np.full(yy.shape,150),np.full(yy.shape,50),np.clip(g+BAYER*.08*(g>.04),0,1)*150]).astype('uint8')[free];s.im=Image.fromarray(a);s.d=ImageDraw.Draw(s.im)
     return s
+def bus_stop(s):
+    """A glass shelter on the right-hand pavement, where motion.js keeps people waiting."""
+    inner=lambda y:630+2.677*(y-331);outer=lambda y:640+3.742*(y-326)
+    A=Art(s,690,225,850,410,5);o=lambda x,y:(x,y)
+    ya,yb=361,374;pos=lambda g,y,h=0:o(inner(y)+(outer(y)-inner(y))*g,y-h*1.75*(y-326))
+    F,B=.36,.9;frame=('#4a5288','#59686d');dark=('#20264f','#3f4c50')
+    A.poly([pos(F-.05,yb+1),pos(B,yb+1),pos(B,ya),pos(F-.05,ya)],'#1a1d45','#ab9a78')
+    lit=('#8f93b8','#cfe3e4')
+    A.poly([pos(B,ya),pos(B,yb),pos(B,yb,.93),pos(B,ya,.93)],*lit)                      # back glass
+    A.poly([pos(F,ya),pos(B,ya),pos(B,ya,.93),pos(F,ya,.93)],'#767ba6','#bcd6da')        # far end
+    A.poly([pos(B,366,.1),pos(B,372.6,.1),pos(B,372.6,.8),pos(B,366,.8)],'#ffd18a','#e8743c');A.poly([pos(B,367,.2),pos(B,371.6,.2),pos(B,371.6,.45),pos(B,367,.45)],'#e07a3a','#fff3d8')
+    A.poly([pos(.72,ya+1,.27),pos(.72,yb-1,.27),pos(B,yb-1,.27),pos(B,ya+1,.27)],'#a5683a','#b98350');A.line([pos(.74,yb-1.5,.27),pos(.74,yb-1.5)],.6,*dark)
+    for g,y in ((F,ya),(B,ya),(B,yb),(F,yb)):A.line([pos(g,y),pos(g,y,.95)],1.1,*frame)
+    A.poly([pos(F-.2,ya-.5,.95),pos(B+.06,ya-.5,.95),pos(B+.06,yb+.6,.95),pos(F-.2,yb+.6,.95)],*dark)      # roof, from below
+    A.poly([pos(F-.2,yb+.6,.93),pos(B+.06,yb+.6,.93),pos(B+.06,yb+.6,1.1),pos(F-.2,yb+.6,1.1)],'#2f56b4','#2f66bd')
+    A.poly([pos(F-.2,ya-.5,.94),pos(F-.2,yb+.6,.93),pos(F-.2,yb+.6,1.1),pos(F-.2,ya-.5,1.1)],'#4a72cf','#4d86d8')
+    x,y=pos((F-.2+B+.06)/2,yb+.6,1.015);A.d.text(A.p(x,y),'DURAK',font=ImageFont.truetype(str(D/'sans.woff'),round(8.5*A.k)),fill=s.c('#fff6e0','#ffffff'),anchor='mm',stroke_width=1,stroke_fill=s.c('#fff6e0','#ffffff'))
+    # the flag sign, at the far end of the bay
+    x,f=inner(356)+5,356;A.line([(x,f),(x,f-56)],.9,*frame);A.box(x-5,f-57,10,11.5,'#f4efe2','#ffffff');A.box(x-4.3,f-56.3,8.6,10.1,'#2f56b4','#2f66bd')
+    A.d.text(A.p(x,f-51.2),'D',font=ImageFont.truetype(str(D/'sans.woff'),round(8.5*A.k)),fill=s.c('#fff6e0','#ffffff'),anchor='mm',stroke_width=2,stroke_fill=s.c('#fff6e0','#ffffff'));A.box(x-3.6,f-44,7.2,6.5,'#c9c3d8','#eef0ea')
+    # speed limit
+    x,f=822,402;A.line([(x,f),(x,f-140)],1.8,'#5a6296','#9aa5a8');A.line([(x-.5,f),(x-.5,f-140)],.5,'#8a93c4','#d3dadb')
+    A.ell(x-16.5,f-163,33,33,'#6a2434','#b9bdb8');A.ell(x-16,f-162.5,32,32,'#cf3a35','#d8342c');A.ell(x-11.6,f-158.1,23.2,23.2,'#f1ead8','#ffffff')
+    A.d.text(A.p(x,f-146.6),'50',font=ImageFont.truetype(str(D/'sans.woff'),round(16*A.k)),fill=s.c('#14141c','#14141c'),anchor='mm',stroke_width=4,stroke_fill=s.c('#14141c','#14141c'))
+    A.done()
+    G=Art(s,690,225,850,410,5)   # near end, clear glass
+    G.d.polygon([G.p(*v) for v in (pos(F,yb),pos(B,yb),pos(B,yb,.93),pos(F,yb,.93))],fill=(150,170,215,46) if s.n else (225,243,245,90))
+    G.d.polygon([G.p(*v) for v in (pos(.55,yb),pos(.68,yb),pos(.86,yb,.93),pos(.73,yb,.93))],fill=(220,225,255,40) if s.n else (255,255,255,90));G.done()
+    s.glow(775,345,34,34,'#ffd9a0',.3)
 def castle(t):
     """Ankara Kalesi, small and far off. motion.js sets it on a hilltop and flies the flag."""
     s=Scene(t);R=np.random.RandomState(3)
@@ -553,6 +614,69 @@ def car(t,kind):
     for x in (8,92):A.box(x,64.5+o,10,1.6,'#a3231a','#a3362a')
     A.ell(74,67+o,7,3.6,'#4b5078','#7d878b');A.ell(75,67.7+o,5,2.2,'#05060f','#17191b')
     A.done();return s
+def bus(t):
+    """City bus from behind, 160 x 200."""
+    s=Scene(t);A=Art(s,0,0,160,200,5);font=lambda k:ImageFont.truetype(str(D/'sans.woff'),round(k*A.k))
+    def text(x,y,v,k,n,d,w=0):A.d.text(A.p(x,y),v,font=font(k),fill=s.c(n,d),anchor='mm',stroke_width=w,stroke_fill=s.c(n,d))
+    for x in (17,121):A.ell(x,164,22,34,'#05060f','#1f2224');A.box(x,168,22,16,'#05060f','#1f2224')
+    for x in (0,150):A.box(x,48,10,24,'#1c2040','#2b2f31');A.box(x+1.4,50,7.2,19,'#39427a','#87a5b0')
+    A.box(10,172,140,13,'#0a0b1c','#2b2f31')
+    A.poly([(12,16),(18,8),(142,8),(148,16),(152,60),(153,178),(7,178),(8,60)],'#b9bfdc','#f4f4ee')
+    A.poly([(18,8),(142,8),(146,13),(14,13)],'#d9ddf0','#ffffff');A.box(45,3,70,6,'#8d94bd','#d9ddd9');A.box(48,4.4,64,1,'#646b98','#b9c0bf')
+    A.poly([(8,100),(152,100),(153,178),(7,178)],'#93303a','#d0403a');A.poly([(8,100),(152,100),(152,104),(8,104)],'#bb4a4c','#ea6a58');A.poly([(7,166),(153,166),(153,178),(7,178)],'#64202e','#a52f2f')
+    A.box(26,17,108,16,'#10121f','#23282a');text(80,25.2,'104 BEYTEPE',11.5,'#ffb03a','#ffb52e',2)
+    A.poly([(17,40),(143,40),(146,90),(14,90)],'#151a3e','#2c3d45');A.poly([(19,42),(141,42),(144,88),(16,88)],'#232a5c','#41565f');A.poly([(19,42),(72,42),(50,88),(16,88)],'#30397a','#64808a')
+    for x in (30,52,92,114):A.ell(x,58,15,17,'#0b0e28','#1b272d');A.box(x-2,72,19,16,'#0b0e28','#1b272d')
+    A.box(79.3,42,1.4,46,'#151a3e','#2c3d45')
+    for k in range(7):A.box(40,112+k*5,80,2.2,'#64202e','#a02c2d')
+    A.line([(32,106),(32,160),(128,160),(128,106)],.8,'#64202e','#a02c2d');A.line([(80,106),(80,160)],.8,'#64202e','#a02c2d')
+    for x in (11,136):
+        A.box(x-.8,111,14.6,46,'#4a1418','#7d2620')
+        for y,n,d in ((112,'#e8251a','#c23022'),(126.5,'#ff9a3a','#e58a2e'),(141,'#ffd9a8','#f1e4cf')):A.ell(x,y,13,13.5,n,d);A.ell(x+2.5,y+1.5,5,4,'#fff0d8','#ffffff' if d=='#f1e4cf' else '#f0a080')
+    for x in (30,112):A.box(x,92.5,18,3,'#e8251a','#c23022')
+    A.box(57,164,46,10.5,'#4a1822','#7f2426');A.box(58,164.8,44,9,'#e9e2d4','#fbfbf7');A.box(58,164.8,5,9,'#2a4aa0','#2f56b4');text(83,169.4,'06 FM 1006',6.6,'#14141c','#14141c')
+    A.box(5,177,150,9,'#23264a','#4b5357');A.box(5,177,150,1.8,'#5b6294','#8a9498')
+    for x in (12,134):A.box(x,181,14,2.2,'#a3231a','#a3362a')
+    A.done();return s
+def oncoming(t,kind):
+    """Seen from the front, 110 units wide, like car()."""
+    s=Scene(t);van=kind=='front-dolmus';o=40 if van else 0;A=Art(s,0,0,110,80+o,6);font=lambda k:ImageFont.truetype(str(D/'sans.woff'),round(k*A.k))
+    main,top,roof,pillar,low,seam={'front-taxi':(('#b56f1c','#f5b921'),('#c9822a','#ffcb3a'),('#d89a44','#ffe07a'),('#a8651a','#f0b322'),('#854c16','#d1971a'),('#6b3c0e','#bd8613')),
+       'front-sedan':(('#27525f','#3c8c86'),('#34687a','#57a79f'),('#447c8c','#7cc0b5'),('#1f4552','#347b77'),('#17343f','#29625f'),('#0f2630','#1f4d4b')),
+       'front-dolmus':(('#34608f','#3f86bd'),('#4a78a8','#63a5d6'),('#b3bbd6','#ffffff'),('#949dc0','#f1f3f0'),('#244872','#2f6c9e'),('#1b365a','#285d88'))}[kind]
+    def text(x,y,v,k,w=0):A.d.text(A.p(x,y),v,font=font(k),fill=s.c('#14141c','#14141c'),anchor='mm',stroke_width=w,stroke_fill=s.c('#14141c','#14141c'))
+    def lamp(x,y,w,h,amber):
+        A.box(x-.7,y-.7,w+1.4,h+1.4,*seam);A.box(x,y,w,h,'#fff3cf','#eef3f2');A.box(x+1,y+1,w-2,h*.4,'#ffffff','#ffffff');A.box(x+(0 if amber else w-3.6),y,3.6,h,'#ff9a3a','#f0a040')
+    for x in (11,84):A.ell(x,56+o,15,22,'#05060f','#1f2224');A.box(x,60+o,15,9,'#05060f','#1f2224')
+    A.box(6,62+o,98,8,'#0a0b1c','#2b2f31');glass=('#1a2048','#31434c');shine=('#283064','#6a8894')
+    def driver(x,y,k):
+        for d in (0,-34*k):
+            if d and van is False and kind=='front-taxi':continue
+            A.ell(x+d,y,11*k,11*k,'#0b0e28','#1b272d');A.box(x+d-2*k,y+9*k,15*k,12*k,'#0b0e28','#1b272d')
+    if van:
+        for x in (1,101):A.box(x,36,8,15,'#1c2040','#2b2f31');A.box(x+1,37.5,6,11,*pillar)
+        A.poly([(12,14),(16,8),(94,8),(98,14),(104,66),(106,102),(4,102),(6,66)],*main);A.poly([(12,14),(16,8),(94,8),(98,14),(103,58),(7,58)],*pillar);A.poly([(16,8),(94,8),(96,11),(14,11)],*roof)
+        A.poly([(19,20),(91,20),(96,56),(14,56)],*glass);A.poly([(19,20),(50,20),(38,56),(14,56)],*shine);driver(68,32,1.15);A.ell(64,50,20,9,'#05060f','#12181b')
+        A.box(27,9.8,56,8.4,'#1b1d2c','#2b2f31');A.box(28,10.6,54,6.8,'#ffe9b0','#fff6d8');text(55,14.1,'ULUS  KIZILAY',5.4,2)
+        A.line([(30,56),(48,42)],.8,'#05060f','#12181b');A.line([(56,56),(74,44)],.8,'#05060f','#12181b')
+        A.poly([(6,62),(104,62),(104.6,66),(5.6,66)],*top);A.box(30,72,50,15,*seam)
+        for k in range(4):A.box(31.5,73.4+3.4*k,47,1.5,*low)
+        lamp(9,73,17,13,1);lamp(84,73,17,13,0);y=90
+    else:
+        for x in (10,91):A.ell(x,20,9,7,*main);A.ell(x,20,9,4,*top)
+        A.poly([(18,33),(29,11),(34,8.5),(76,8.5),(81,11),(92,33)],*pillar);A.poly([(31,10.5),(35,9),(75,9),(79,10.5)],*roof)
+        A.poly([(22,33),(32,13),(78,13),(88,33)],*glass);A.poly([(32,13),(54,13),(40,33),(22,33)],*shine);driver(64,17,1);A.ell(61,28,17,7,'#05060f','#12181b')
+        A.line([(36,32.5),(51,24)],.8,'#05060f','#12181b');A.line([(57,32.5),(72,25)],.8,'#05060f','#12181b')
+        A.poly([(18,32),(92,32),(104,42),(6,42)],*top);A.poly([(30,33),(80,33),(84,41),(26,41)],*roof)
+        A.poly([(6,41),(104,41),(107,47),(106,63),(4,63),(3,47)],*main);A.poly([(4,57),(106,57),(106,63),(4,63)],*low)
+        A.box(30,44,50,9,*seam)
+        for k in range(3):A.box(31.2,45.2+2.6*k,47.6,1.2,'#8d94bd','#c8cfcd')
+        A.ell(51.5,45.2,7,6.6,'#c9cee6','#f0f3f1');A.ell(53,46.6,4,3.8,*seam);lamp(8,43.5,19,10,1);lamp(83,43.5,19,10,0)
+        if kind=='front-taxi':A.box(41,1.2,28,8,*seam);A.box(41.8,1.8,26.4,6.6,'#fff0c2','#fff6d8');text(55,5.1,'TAKSİ',6.2,2)
+        y=55
+    A.box(3,60+o,104,8,'#23264a','#4b5357');A.box(3,60+o,104,1.6,'#5b6294','#8a9498')
+    A.box(40.5,y,29,8.4,*seam);A.box(41.2,y+.7,27.6,7,'#e9e2d4','#fbfbf7');A.box(41.2,y+.7,3.2,7,'#2a4aa0','#2f56b4');text(57,y+4.3,{'front-taxi':'06 DT 884','front-sedan':'06 DT 926','front-dolmus':'06 DT 962'}[kind],4.5)
+    A.done();return s
 def cat(t):
     """Sitting with its back to us, 72 x 108, the lamplight on its left side."""
     s=Scene(t);K=6;m=Image.new('L',(144*K,216*K));d=ImageDraw.Draw(m);u=lambda *v:[c*4*K for c in v]
@@ -569,13 +693,13 @@ def cat(t):
     tone((fur>.72)*1.,'#2a2340' if n else '#463b39',.35)
     tone(np.clip(a-sh(0,2),0,1),'#7a4636' if n else '#6f5d53',.8);tone(np.clip(a-sh(3,1),0,1),'#ee9444' if n else '#94796a',1.)
     out[...,3]=a*255;s.im.paste(Image.fromarray(out.clip(0,255).astype('uint8'),'RGBA').resize((144,216),Image.BOX),(0,0));return s
-CARS=('taxi','hatch','dolmus','sedan')
+CARS=('taxi','hatch','dolmus','sedan');FRONTS=('front-taxi','front-sedan','front-dolmus')
 def draw(job):
     name,t=job
-    s=car(t,name) if name in CARS else {'window':window,'road':road,'roof':roof,'campus':campus,'castle':castle,'cat':cat}[name](t)
-    size={'castle':(160,100),'cat':(144,216),'dolmus':(220,240),**{c:(220,160) for c in CARS if c!='dolmus'}}.get(name)
+    s=car(t,name) if name in CARS else oncoming(t,name) if name in FRONTS else {'bus':bus,'window':window,'road':road,'roof':roof,'campus':campus,'castle':castle,'cat':cat}[name](t)
+    size={'castle':(160,100),'cat':(144,216),'bus':(320,400),**{c:(220,240 if 'dolmus' in c else 160) for c in CARS+FRONTS}}.get(name)
     if size:s.im.crop((0,0)+size).save(OUT/f'{name}-{t}.webp',lossless=True)
     else:s.save(name)
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(3) as pool:list(pool.map(draw,[(n,t) for t in ('night','day') for n in ('window','road','roof','campus','castle','cat',*CARS)]))
+    with ProcessPoolExecutor(3) as pool:list(pool.map(draw,[(n,t) for t in ('night','day') for n in ('window','road','roof','campus','castle','cat','bus',*CARS,*FRONTS)]))

@@ -9,7 +9,7 @@ const cityMotion = (() => {
   // the others have their own plate. sun: sun or moon. tip: tower antenna.
   const views={
     0:{sun:[1120,196],tip:[1340,284],scale:.34},
-    1:{sun:[1010,172],tip:[1218,420],scale:.3},
+    1:{sun:[1090,172],tip:[1218,420],scale:.3},
     3:{sun:[1290,222],tip:[1097,427],scale:.36}
   };
   const skyline={sun:[1010,172],tip:[1328,219],scale:1};
@@ -484,45 +484,166 @@ const cityMotion = (() => {
     }
     c.globalAlpha=1;
   }
-  // The car ahead slowly pulls away and is gone over the horizon. Another then
-  // comes past us from the bottom of the picture, stays ahead a moment and
-  // pulls away in turn. The taxi is always first, leaving as you tune in.
-  const cars=['taxi','hatch','dolmus','sedan'].map(pictures);
-  const arrive=7,follow=2.5,apart=22.5; // seconds
-  let departed=0; // when this station was tuned in
-  // near: 1 is the usual place ahead of us, less is further, more is closer.
-  function drive(t,car,near,aside){
-    const img=car[day?1:0],seen=Math.min(1,Math.max(0,(near-.07)/.07));
-    if(!seen||!ready(img))return;
-    const size=near>1?Math.sqrt(near):near,w=104*size,h=w*img.naturalHeight/img.naturalWidth;
-    const x=1180-10*near-aside+9*Math.min(1,near)*Math.sin(t*.13),y=650+82*near+Math.round(Math.sin(t*9)*.6*size);
-    c.globalAlpha=seen*(day?.3:.6);c.fillStyle=day?'#39434a':'#03041a';c.beginPath();c.ellipse(x,y-2*size,w*.5,5.5*size,0,0,7);c.fill();
-    if(!day){
-      for(const side of [-1,1])for(let k=0;k<20;k++){
-        const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+side))*size;
-        c.globalAlpha=seen*.75*(1-k/20);c.fillStyle=k%3?'#c4231b':'#ff5638';
-        c.fillRect(x+side*w*.36-wide,y+(4+k*4)*size,wide*2,2*size);
+  const street=(()=>{
+    // Two lanes each way. Every vehicle keeps one steady pace, except the dolmuş
+    // and the bus, which pull in at the stop. The whole street repeats every 36 s.
+    //
+    // near says how close something is: 1 is a few car lengths ahead, .11 is the
+    // crest of the hill, 9 is behind us and out of the picture. A steady pace
+    // is a steady change in its logarithm.
+    const around=36,tuneIn=9.15; // the taxi has just passed when you tune in
+    const crest=.11,behind=9,span=Math.log(behind/crest);
+    const stop=1.15,toStop=Math.log(behind/stop),brake=4,pace=.3;
+    // lane: 0 is the left kerb, 1 the right one, as in tools/scenes.py.
+    const groundAt=near=>650+82*near;
+    const laneAt=(lane,y)=>(1104-7.667*(y-664))*(1-lane)+(1260+2.677*(y-662))*lane;
+    const sizeAt=near=>1.45*near**.9/(1+.45*near**.6);
+    const vehicle=(name,lane,at,wide,lamp,more)=>({img:pictures(name),lane,at,wide,lamp,...more});
+    const vehicles=[
+      vehicle('taxi',.636,0,135,[.155,.62],{pace:.24}),
+      vehicle('hatch',.636,12,135,[.115,.6],{pace:.24}),
+      vehicle('sedan',.636,24,135,[.155,.62],{pace:.24}),
+      vehicle('dolmus',.859,5,143,[.11,.68],{wait:5}),
+      vehicle('bus',.859,22.5,155,[.11,.62],{wait:7.5}),
+      vehicle('front-taxi',.369,3,135,[.16,.61],{pace:.34,facing:true}),
+      vehicle('front-sedan',.369,20,135,[.16,.61],{pace:.34,facing:true}),
+      vehicle('front-dolmus',.156,11,143,[.16,.66],{pace:.34,facing:true})
+    ];
+    // Where a vehicle is, some seconds after it set off: how near, how far it has
+    // sunk behind the crest (0 to 1), and what its lights are doing.
+    function progress(v,age){
+      let gone=age*(v.pace||pace),braking=false,blink=0;
+      if(v.wait){
+        const ramp=pace*brake/2,slowing=(toStop-ramp)/pace,halt=slowing+brake,go=halt+v.wait;
+        if(age<slowing)gone=age*pace;
+        else if(age<halt){const u=age-slowing;gone=toStop-ramp+pace*u-pace*u*u/(2*brake);braking=true}
+        else if(age<go){gone=toStop;braking=true}
+        else if(age<go+brake){const u=age-go;gone=toStop+pace*u*u/(2*brake)}
+        else gone=toStop+ramp+(age-go-brake)*pace;
+        blink=age>slowing-1&&age<halt?1:age>go-1.2&&age<go+2.5?-1:0;
       }
+      const sinking=3.2;
+      if(v.facing){
+        if(age<sinking)return {near:crest,sunk:1-age/sinking};
+        gone=(age-sinking)*v.pace;
+        return gone<span?{near:crest*Math.exp(gone),sunk:0}:null;
+      }
+      const left=Math.max(0,gone-span)/(v.pace||pace);
+      return left<sinking?{near:behind*Math.exp(-Math.min(gone,span)),sunk:left/sinking,braking,blink}:null;
     }
-    c.globalAlpha=seen;c.drawImage(img,x-w/2,y-h,w,h);
-    c.globalAlpha=1;
-  }
-  function road(t){
-    const run=t-departed+arrive+follow,n=Math.floor(run/apart),breathe=1+.06*Math.sin(t*.21);
-    c.save();c.beginPath();c.rect(0,0,1774,867);c.clip(); // behind our own dashboard
-    // The one before may still be on its way out, so it is painted first.
-    for(const k of [n-1,n]){
-      if(k<0)continue;
-      const age=run-k*apart,far=Math.max(0,age-arrive-follow),late=Math.max(0,1-age/arrive)**3;
-      drive(t,cars[k%cars.length],(1+6*late)/(1+.03*far*far)/breathe,90*late);
+    function beam(x,y,r,color,strength){
+      const g=c.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0,`rgba(${color},${strength})`);g.addColorStop(1,`rgba(${color},0)`);
+      c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);
     }
-    if(!narrow.matches){ // wide screens fade the road into the dial
-      const fade=c.createLinearGradient(0,815,0,867);
-      fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(1,'#000');
-      c.globalCompositeOperation='destination-out';c.fillStyle=fade;c.fillRect(0,815,1774,52);
+    function drive(t,v,at){
+      const img=v.img[day?1:0];
+      if(!ready(img))return;
+      const size=sizeAt(at.near),w=v.wide*size,h=w*img.naturalHeight/img.naturalWidth;
+      const pulledIn=v.wait?.033*Math.exp(-((Math.log(at.near/stop)/.5)**2)):0;
+      const ground=groundAt(at.near),x=laneAt(v.lane+pulledIn,ground),y=ground+at.sunk*h*1.05;
+      c.save();
+      if(at.sunk){c.beginPath();c.rect(0,0,1774,ground+1);c.clip()}
+      else{
+        c.globalAlpha=day?.3:.6;c.fillStyle=day?'#39434a':'#03041a';c.beginPath();c.ellipse(x,y-2*size,w*.5,w*.05,0,0,7);c.fill();
+        if(!day)for(const side of [-1,1])for(let k=0;k<20;k++){
+          const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+side))*size;
+          c.globalAlpha=(v.facing?.4:.7)*(1-k/20);c.fillStyle=v.facing?(k%3?'#b9a67c':'#ffe9b8'):k%3?'#c4231b':'#ff5638';
+          c.fillRect(x+side*w*(.5-v.lamp[0])-wide,y+(4+k*4)*size,wide*2,Math.max(.6,2*size));
+        }
+      }
+      c.globalAlpha=1;c.drawImage(img,x-w/2,y-h,w,h);
+      for(const side of [-1,1]){
+        const lx=x+side*w*(.5-v.lamp[0]),ly=y-h+h*v.lamp[1];
+        if(v.facing&&!day){beam(lx,ly,w*.34,'255,236,190',.75);beam(lx,ly,w*.11,'255,255,240',1)}
+        if(at.braking)beam(lx,ly,w*(day?.1:.2),'255,60,40',day?.5:.75);
+        if(at.blink===side&&t%.8<.45)beam(lx,ly,w*(day?.13:.2),'255,190,50',.9);
+      }
+      c.restore();
     }
-    c.restore();
-  }
+    // People at the stop. Each has a list of [second, x, y] to pass through; the
+    // door is hidden by the vehicle, so whoever reaches it has got on.
+    const door=[1418,727];
+    const looks=[
+      {coat:'#3f8a95',hair:'#3a2a22',legs:'#3b4456',bag:'#c98a3a'},
+      {coat:'#d9624f',hair:'#7a4a2c',legs:'#4a5a78'},
+      {coat:'#e0a93f',hair:'#2d2420',legs:'#34404f',bag:'#8a4a3a'},
+      {coat:'#6f8f4c',hair:'#1f1a1a',legs:'#4b4a48'},
+      {coat:'#7d68a8',hair:'#5a3524',legs:'#2f3a52',bag:'#d9624f'},
+      {coat:'#4f7fc0',hair:'#8a6a3c',legs:'#3d3d44'},
+      {coat:'#c77f96',hair:'#2a1f1c',legs:'#5a5f6b',bag:'#3f6f8a'}
+    ];
+    const people=[
+      // two for the dolmuş, which stands at the stop from 13.9 to 18.9
+      {look:0,path:[[-3,1800,826],[4,1486,733],[14.8,1486,733],[16.2,...door]]},
+      {look:1,path:[[-1,1800,822],[5.5,1514,742],[15.4,1514,742],[17.1,...door]]},
+      // late, and running for it
+      {look:2,run:true,path:[[9.6,1500,1230],[12,1506,960],[14.4,1508,812],[16.2,1502,746],[17.8,...door]]},
+      // two for the bus, from 31.4 to 38.9
+      {look:3,path:[[19,1800,826],[26,1486,733],[32.6,1486,733],[34,...door]]},
+      {look:4,path:[[21,1800,822],[27.6,1514,742],[33.2,1514,742],[34.9,...door]]},
+      {look:5,run:true,path:[[29.6,1500,1230],[32,1506,960],[34.4,1508,812],[36.3,1502,746],[37.9,...door]]},
+      // and one who gets off it and walks home
+      {look:6,path:[[35,...door],[36.6,1494,740],[44,1800,824]]}
+    ];
+    const mix=(a,b,k)=>{const at=n=>[1,3,5].map(i=>parseInt(n.slice(i,i+2),16)),u=at(a),v=at(b);return `rgb(${u.map((n,i)=>Math.round(n+(v[i]-n)*k))})`};
+    const atNight=looks.map(look=>Object.fromEntries(Object.entries(look).map(([part,tone])=>[part,mix(tone,'#141a45',.5)])));
+    function walk(t,who,age){
+      const path=who.path;
+      let k=0;
+      while(k<path.length-2&&age>path[k+1][0])k++;
+      const [a,b]=[path[k],path[k+1]],u=(age-a[0])/(b[0]-a[0]),x=a[1]+(b[1]-a[1])*u,y=a[2]+(b[2]-a[2])*u;
+      const moving=a[1]!==b[1]||a[2]!==b[2],side=Math.sign(b[1]-a[1])*Math.min(1,Math.abs(b[1]-a[1])/40);
+      const size=sizeAt((y-650)/82)/sizeAt(1.1),h=104*size,tones=(day?looks:atNight)[who.look],skin=day?'#e2b594':'#8d6a72';
+      const beat=t*(who.run?11:6.5)+who.look,swing=moving?(who.run?.2:.13)*h:0,bob=moving?Math.abs(Math.sin(beat))*h*(who.run?.035:.012):Math.sin(t*1.3+who.look)*h*.003;
+      const limb=(points,width,tone)=>{c.lineWidth=width*h;c.strokeStyle=tone;c.beginPath();points.forEach(([px,py],i)=>c[i?'lineTo':'moveTo'](x+px*h,y-bob-py*h));c.stroke()};
+      c.save();c.lineCap=c.lineJoin='round';
+      c.globalAlpha=day?.25:.5;c.fillStyle=day?'#39434a':'#03041a';c.beginPath();c.ellipse(x,y,h*.16,h*.035,0,0,7);c.fill();c.globalAlpha=1;
+      const lean=moving&&who.run?.05:0,dx=side||.35; // going straight up, legs lift rather than swing
+      for(const leg of [1,-1]){
+        const s=Math.sin(beat)*leg*swing/h,lift=moving?Math.max(0,Math.cos(beat)*leg)*(who.run?.13:.05):0;
+        limb([[leg*.032,.47],[leg*.035+s*dx*.6,.25+lift*.5],[leg*.04+s*dx-lift*side*.8,.03+lift]],.066,tones.legs);
+      }
+      const arm=(leg,tone)=>{const s=-Math.sin(beat)*leg*swing/h,bent=moving&&who.run?.1:0;
+        limb([[leg*.085+lean*dx,.78],[leg*.115+s*dx*.7,.62],[leg*.1+s*dx*1.3+bent*dx,.5+bent*1.3]],.05,tone)};
+      arm(-1,tones.coat);
+      limb([[lean*dx,.765],[0,.5]],.185,tones.coat);
+      if(tones.bag)limb([[-.075,.56],[-.075,.5]],.1,tones.bag);
+      arm(1,tones.coat);
+      const hx=x+lean*1.5*dx*h,hy=y-bob-.925*h;
+      c.fillStyle=skin;c.beginPath();c.arc(hx,hy,h*.068,0,7);c.fill();
+      c.fillStyle=tones.hair;c.beginPath();c.arc(hx-side*h*.012,hy-h*.014,h*.07,Math.PI*.95,Math.PI*2.05);c.fill();
+      c.restore();
+    }
+    // Posts that stand between us and the pavement: [x, width, top, foot].
+    const posts=[[1641,6,560,804]];
+    let departed=0; // when this station was tuned in
+    function road(t){
+      const now=t-departed+tuneIn,seen=[];
+      const turn=at=>((now-at)%around+around)%around;
+      for(const v of vehicles){
+        const at=progress(v,turn(v.at));
+        if(at)seen.push([groundAt(at.near),()=>drive(t,v,at)]);
+      }
+      for(const who of people){
+        const start=who.path[0][0],age=start+turn(start),end=who.path[who.path.length-1][0];
+        if(age>end)continue;
+        let k=0;while(k<who.path.length-2&&age>who.path[k+1][0])k++;
+        const [a,b]=[who.path[k],who.path[k+1]];
+        seen.push([a[2]+(b[2]-a[2])*(age-a[0])/(b[0]-a[0]),()=>walk(t,who,age)]);
+      }
+      for(const [x,w,top,foot] of posts)seen.push([foot,()=>c.clearRect(x,top,w,foot-top)]);
+      c.save();c.beginPath();c.rect(0,0,1774,867);c.clip(); // behind our own dashboard
+      for(const [,paint] of seen.sort((a,b)=>a[0]-b[0]))paint();
+      if(!narrow.matches){ // wide screens fade the road into the dial
+        const fade=c.createLinearGradient(0,815,0,867);
+        fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(1,'#000');
+        c.globalCompositeOperation='destination-out';c.fillStyle=fade;c.fillRect(0,815,1774,52);
+      }
+      c.restore();
+    }
+    return {draw:road,tune:now=>{departed=now},images:vehicles.flatMap(v=>v.img),get since(){return departed}};
+  })();
   // The flag over the castle: 1.5 to 1, crescent and star, drawn flat and
   // then waved one column at a time.
   const flag=sprite(60,40,p=>{
@@ -573,7 +694,7 @@ const cityMotion = (() => {
     // An ear flicks every few seconds.
     if(t%6.5>6.28&&!reduce.matches){c.fillStyle=day?'#2b2527':'#070817';c.beginPath();c.moveTo(x+33,ledge-90);c.lineTo(x+49,ledge-99);c.lineTo(x+44,ledge-80);c.fill()}
   }
-  const stage={0:windowsill,1:road,3:rooftop};
+  const stage={0:windowsill,1:street.draw,3:rooftop};
   let frame=0,last=null,elapsed=0;
   function update(now){
     if(last===null||now-last>=1000/32){
@@ -598,7 +719,7 @@ const cityMotion = (() => {
     if(view===skyline)for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
     frame=requestAnimationFrame(update);
   }
-  for(const el of [...castles,...cats,...cars.flat()])el.addEventListener('load',()=>{if(view!==skyline)sync()});
+  for(const el of [...castles,...cats,...street.images])el.addEventListener('load',()=>{if(view!==skyline)sync()});
   narrow.addEventListener('change',()=>{if(place===3)sync()});
   outline.addEventListener('load',()=>{if(!day){lastSky=-1;nightSky(elapsed)}});
   reduce.addEventListener('change',sync);
@@ -614,7 +735,7 @@ const cityMotion = (() => {
     scene(n){
       if(n===place)return;
       const tuned=signal,code=codeStart;
-      if(n===1)departed=elapsed;
+      if(n===1)street.tune(elapsed);
       place=n;view=views[n]||skyline;sync();
       signal=tuned;codeStart=code; // a station change announces itself first
     },

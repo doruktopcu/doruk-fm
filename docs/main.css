@@ -115,6 +115,7 @@ footer{position:relative;margin:0 var(--edge);display:flex;flex-direction:column
  #intro{font-size:clamp(1.04rem,min(4.5vw,2.23svh),1.55rem);line-height:1.37;max-width:23em;margin-top:.69em}
  #read{font-size:clamp(.92rem,3.75vw,1.13rem);margin-top:.78em}
  .panorama .plate{height:61%;width:100%;right:0;object-fit:cover;object-position:75% 100%}
+ body[data-i="1"] .panorama .plate{object-position:92% 100%}
  footer{margin:0 2.1vw;padding-bottom:max(.65rem,env(safe-area-inset-bottom))}
  #rail{height:clamp(2.35rem,4.8svh,3.5rem);margin-bottom:.35rem}
  .preset{font:clamp(.875rem,3.48vw,1.35rem)/1.33 var(--sans);letter-spacing:-.01em}
