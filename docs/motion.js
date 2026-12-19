@@ -471,7 +471,7 @@ const cityMotion = (() => {
   }
   // Drawn by tools/scenes.py, one picture for night and one for day.
   const pictures=name=>['night','day'].map(time=>document.getElementById(name+'-'+time));
-  const taxis=pictures('taxi'),cats=pictures('cat');
+  const cats=pictures('cat');
   const ready=el=>el.complete&&el.naturalWidth>0;
   function windowsill(t){
     // Steam: a few slow curls that thin out as they climb.
@@ -484,20 +484,44 @@ const cityMotion = (() => {
     }
     c.globalAlpha=1;
   }
-  function road(t){
-    // Driving ahead of us, easing a little nearer and further away.
-    const z=.335+.035*Math.sin(t*.21),w=104*z/.335,h=w*80/110,car=taxis[day?1:0];
-    if(!ready(car))return;
-    const x=1180-10*z/.335+9*Math.sin(t*.13),y=650+244*z+Math.round(Math.sin(t*9)*.6);
-    c.globalAlpha=day?.3:.6;c.fillStyle=day?'#39434a':'#03041a';c.beginPath();c.ellipse(x,y-2,w*.5,5.5,0,0,7);c.fill();
+  // The car ahead slowly pulls away and is gone over the horizon. Another then
+  // comes past us from the bottom of the picture, stays ahead a moment and
+  // pulls away in turn. The taxi is always first, leaving as you tune in.
+  const cars=['taxi','hatch','dolmus','sedan'].map(pictures);
+  const arrive=7,follow=2.5,apart=22.5; // seconds
+  let departed=0; // when this station was tuned in
+  // near: 1 is the usual place ahead of us, less is further, more is closer.
+  function drive(t,car,near,aside){
+    const img=car[day?1:0],seen=Math.min(1,Math.max(0,(near-.07)/.07));
+    if(!seen||!ready(img))return;
+    const size=near>1?Math.sqrt(near):near,w=104*size,h=w*img.naturalHeight/img.naturalWidth;
+    const x=1180-10*near-aside+9*Math.min(1,near)*Math.sin(t*.13),y=650+82*near+Math.round(Math.sin(t*9)*.6*size);
+    c.globalAlpha=seen*(day?.3:.6);c.fillStyle=day?'#39434a':'#03041a';c.beginPath();c.ellipse(x,y-2*size,w*.5,5.5*size,0,0,7);c.fill();
     if(!day){
       for(const side of [-1,1])for(let k=0;k<20;k++){
-        const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+side));
-        c.globalAlpha=.75*(1-k/20);c.fillStyle=k%3?'#c4231b':'#ff5638';
-        c.fillRect(x+side*w*.36-wide,y+4+k*4,wide*2,2);
+        const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+side))*size;
+        c.globalAlpha=seen*.75*(1-k/20);c.fillStyle=k%3?'#c4231b':'#ff5638';
+        c.fillRect(x+side*w*.36-wide,y+(4+k*4)*size,wide*2,2*size);
       }
     }
-    c.globalAlpha=1;c.drawImage(car,x-w/2,y-h,w,h);
+    c.globalAlpha=seen;c.drawImage(img,x-w/2,y-h,w,h);
+    c.globalAlpha=1;
+  }
+  function road(t){
+    const run=t-departed+arrive+follow,n=Math.floor(run/apart),breathe=1+.06*Math.sin(t*.21);
+    c.save();c.beginPath();c.rect(0,0,1774,867);c.clip(); // behind our own dashboard
+    // The one before may still be on its way out, so it is painted first.
+    for(const k of [n-1,n]){
+      if(k<0)continue;
+      const age=run-k*apart,far=Math.max(0,age-arrive-follow),late=Math.max(0,1-age/arrive)**3;
+      drive(t,cars[k%cars.length],(1+6*late)/(1+.03*far*far)/breathe,90*late);
+    }
+    if(!narrow.matches){ // wide screens fade the road into the dial
+      const fade=c.createLinearGradient(0,815,0,867);
+      fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(1,'#000');
+      c.globalCompositeOperation='destination-out';c.fillStyle=fade;c.fillRect(0,815,1774,52);
+    }
+    c.restore();
   }
   // The flag over the castle: 1.5 to 1, crescent and star, drawn flat and
   // then waved one column at a time.
@@ -574,7 +598,7 @@ const cityMotion = (() => {
     if(view===skyline)for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
     frame=requestAnimationFrame(update);
   }
-  for(const el of [...castles,...cats,...taxis])el.addEventListener('load',()=>{if(view!==skyline)sync()});
+  for(const el of [...castles,...cats,...cars.flat()])el.addEventListener('load',()=>{if(view!==skyline)sync()});
   narrow.addEventListener('change',()=>{if(place===3)sync()});
   outline.addEventListener('load',()=>{if(!day){lastSky=-1;nightSky(elapsed)}});
   reduce.addEventListener('change',sync);
@@ -590,6 +614,7 @@ const cityMotion = (() => {
     scene(n){
       if(n===place)return;
       const tuned=signal,code=codeStart;
+      if(n===1)departed=elapsed;
       place=n;view=views[n]||skyline;sync();
       signal=tuned;codeStart=code; // a station change announces itself first
     },

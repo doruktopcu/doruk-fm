@@ -331,35 +331,36 @@ def road(t):
             f=lambda z,w:(vx+(off+w)*z*1.15,vy+122*z)
             if z0*122>4:s.poly([f(z0,-5),f(z0,5),f(z1,5),f(z1,-5)],'#d98a48' if off<0 else '#b9a8a8','#fffaf0')
     # wet road, lit from the lamps
-    lamps=[(430*.591/(1+.55*k)) for k in range(15)]
+    lamps=[254/(1+.95*k) for k in range(5)]
+    foot=lambda dx:((328+(vx+dx-628)*.3707)+(326+(vx+dx-640)*.2672))/2-.3   # middle of the pavement
     if s.n:
         R=random.Random(9)
-        for k,dx in enumerate(lamps[:9]):
-            for side in (1,-1):
-                x=vx+dx*(1 if side>0 else -1.45)-dx*.22*side;y0=vy+dx*.25+4;ln=78*dx/254+9
+        for k,dx in enumerate(lamps):
+            for side in (1,):
+                x=vx+dx*.74;y0=vy+dx*.3+4;ln=78*dx/254+9
                 for j in range(int(ln*2.6)):
                     e=R.random();yj=y0+ln*e;wj=max(.6,dx*.032*(1-e*.6)*(.3+R.random()))
                     if 0<=x<W and yj<H and rd[int(yj*Z),int(min(W-1,max(0,x))*Z)]:
                         s.line([(x-wj+R.uniform(-2,2),yj),(x+wj+R.uniform(-2,2),yj)],R.choice(('#ff9a35','#c9691f','#7d431f','#e58428','#a85a20')),'#ffffff',.5)
     # street lamps, far to near
     for dx in reversed(lamps):
-        x=vx+dx;y=vy+dx*.22;h=dx*1.1;w=max(1,round(dx/55))
+        x=vx+dx;y=foot(dx);h=dx*1.1;w=max(1,round(dx/55))
         w=max(.5,dx/58);a=dx*.17;hy=y-h
         s.poly([(x,hy),(x+w*.8,hy),(x+w,y),(x-w*.15,y)],'#8e522c','#828c8f');s.poly([(x,hy),(x+w*.3,hy),(x+w*.25,y),(x-w*.15,y)],'#f09a4a','#c3cbcc')
         if w>1.4:s.rect(x-w*.4,y-h*.2,x+w*1.2-1,y,'#6f4130','#727d80');s.rect(x-w*.4,y-h*.2,x-w*.1-.5,y,'#c27a42','#aeb7b8');s.rect(x-w*.6,y-h*.205,x+w*1.4-1,y-h*.19,'#a8683c','#98a2a4')
         s.line([(x+w*.4,hy+dx*.03),(x-a*.25,hy-a*.1),(x-a*.75,hy-a*.16)],'#c47a3c','#8d979a',max(.5,w*.45))
         g=dx*.1;s.poly([(x-a*.62,hy-a*.22),(x-a*.62-g*.5,hy-a*.22-g*.16),(x-a*.62-g*1.1,hy-a*.16),(x-a*.62-g*1.1,hy-a*.16+g*.12),(x-a*.6,hy-a*.1)],'#a8683c','#8d979a')
         s.ell(x-a*.62-g*1.05,hy-a*.16-g*.02,x-a*.62-g*.1,hy-a*.16+max(.6,g*.2),'#fff0c4','#dfe5e3')
-    for dx in lamps[:8]:
-        a=dx*.16;s.glow(vx+dx-a,vy+dx*.22-dx*1.1,dx*.16+3,dx*.12+3,'#ffa540',.75)
-        s.glow(vx+dx,vy+dx*.2,dx*.4,dx*.16,'#ff9435',.2)
+    for dx in lamps:
+        a=dx*.16;s.glow(vx+dx-a,foot(dx)-dx*1.1,dx*.16+3,dx*.12+3,'#ffa540',.75)
+        s.glow(vx+dx,foot(dx),dx*.4,dx*.16,'#ff9435',.2)
     # bonnet and wipers
     s.poly([(0,444),(0,438),(200,433),(640,433),(887,438),(887,444)],'#05061c','#49565c')
     s.line([(70,436),(180,427),(305,431)],'#03041a','#39454b',3);s.line([(600,433),(720,426),(850,433)],'#03041a','#39454b',3)
     # halo pixels round the lamps over open sky
     if s.n:
         a=np.array(s.im);free=a[...,3]<10;g=np.zeros(yy.shape)
-        for dx in lamps[:8]:g=np.maximum(g,np.exp(-(((xx-(vx+dx*.84))/(dx*.13+3))**2+((yy-(vy-dx*.9))/(dx*.1+3))**2)*2))
+        for dx in lamps:g=np.maximum(g,np.exp(-(((xx-(vx+dx*.84))/(dx*.13+3))**2+((yy-(foot(dx)-dx*1.11))/(dx*.1+3))**2)*2))
         a[free]=np.dstack([np.full(yy.shape,255),np.full(yy.shape,150),np.full(yy.shape,50),np.clip(g+BAYER*.08*(g>.04),0,1)*150]).astype('uint8')[free];s.im=Image.fromarray(a);s.d=ImageDraw.Draw(s.im)
     return s
 def castle(t):
@@ -499,31 +500,58 @@ def roof(t):
         x=674+12.5*j;y=215-31*(x-668)/104;s.line([(x-7,y-7),(x+7,y+6)],'#b06d40','#8d979a',.7)
     s.line([(760,206),(752,222),(757,250)],'#141638','#4c5356')
     return s
-def taxi(t):
-    """Seen from behind, 110 x 80. motion.js scales it and moves it along the road."""
-    s=Scene(t);A=Art(s,0,0,110,80,6);font=lambda k:ImageFont.truetype(str(D/'sans.woff'),round(k*A.k))
-    for x in (11,84):A.ell(x,56,15,22,'#05060f','#1f2224');A.box(x,60,15,9,'#05060f','#1f2224')
-    A.box(6,62,98,8,'#0a0b1c','#2b2f31')
-    for x in (12,91):A.ell(x,20,8,6,'#8a4a14','#c78a16');A.ell(x+1,20.8,6,4,'#232a58','#6f8a94')   # mirrors
-    A.poly([(19,32),(29,11),(34,8.5),(76,8.5),(81,11),(91,32)],'#d88418','#f0b322')
-    A.poly([(31,10.5),(35,9),(75,9),(79,10.5)],'#ffc04a','#ffe07a')
-    A.poly([(25,30),(33,13.5),(77,13.5),(85,30)],'#1a2048','#31434c');A.poly([(33,13.5),(55,13.5),(42,30),(25,30)],'#283064','#54707c')
-    for x in (34,62):A.ell(x,19,13,11,'#0b0e28','#1b272d');A.box(x+1,24,11,6,'#0b0e28','#1b272d')
-    A.ell(38,15.5,8,9,'#080a1e','#141c21');A.line([(27,29),(83,29)],.7,'#0b0e28','#1b272d')
-    A.poly([(14,30),(96,30),(104,39),(6,39)],'#f4a02a','#ffcb3a');A.poly([(17,30.5),(93,30.5),(95,33),(15,33)],'#ffcb66','#ffe88c')
-    A.poly([(6,38),(104,38),(107,46),(106,62),(4,62),(3,46)],'#df8a1b','#f5b921');A.poly([(6,38),(104,38),(105,40),(5,40)],'#ffb84a','#ffdd66')
-    A.poly([(4,56),(106,56),(106,62),(4,62)],'#b0641a','#d1971a')
-    A.line([(27,40),(26,57),(84,57),(83,40)],.6,'#96520f','#bd8613')
-    for i in range(24):A.box(5.5+i*4.15,40.6+(i%2)*1.2,4.15,1.2,'#14121e','#23262a')   # chequered band
-    for x,m in ((7,1),(83,0)):
-        A.box(x-.6,44.4,21.2,10.2,'#5e1a14','#8d2a1d');A.box(x,45,20,9,'#e8251a','#c23022');A.box(x,45,20,3,'#ff6a45','#dc5a42')
-        A.box(x+(13.5 if m else 0),45,6.5,9,'#ffd9a8','#f1e4cf');A.box(x+(0 if m else 15),50,5,4,'#ff9a3a','#e58a2e')
-        for k in range(1,6):A.box(x+k*3.4,45,.35,9,'#a31a14','#962419')
-    A.box(40.5,46.5,29,8.4,'#3a2a20','#8d6c1c');A.box(41.2,47.2,27.6,7,'#e9e2d4','#fbfbf7');A.box(41.2,47.2,3.2,7,'#2a4aa0','#2f56b4')
-    A.d.text(A.p(57,50.8),'06 FM 884',font=font(4.5),fill=s.c('#14141c','#14141c'),anchor='mm')
-    A.box(50,42.6,10,1.4,'#7a4210','#a97512');A.box(3,60,104,7.5,'#23264a','#4b5357');A.box(3,60,104,1.4,'#5b6294','#8a9498');A.box(8,64.5,10,1.6,'#a3231a','#a3362a');A.box(92,64.5,10,1.6,'#a3231a','#a3362a')
-    A.ell(74,67,7,3.6,'#4b5078','#7d878b');A.ell(75,67.7,5,2.2,'#05060f','#17191b')
-    A.box(41,1.2,28,8,'#6a3a10','#8d6c1c');A.box(41.8,1.8,26.4,6.6,'#fff0c2','#fff6d8');A.d.text(A.p(55,5.1),'TAKSİ',font=font(6.2),fill=s.c('#1b1410','#1b1410'),anchor='mm',stroke_width=2,stroke_fill=s.c('#1b1410','#1b1410'))
+def car(t,kind):
+    """Seen from behind, 110 units wide. motion.js drives them along the road."""
+    s=Scene(t);tall=40 if kind=='dolmus' else 0;A=Art(s,0,0,110,80+tall,6);font=lambda k:ImageFont.truetype(str(D/'sans.woff'),round(k*A.k))
+    # body: main, lit top, roof, pillars, lower panel, seams
+    P={'taxi':(('#df8a1b','#f5b921'),('#f4a02a','#ffcb3a'),('#ffc04a','#ffe07a'),('#d88418','#f0b322'),('#b0641a','#d1971a'),('#96520f','#bd8613')),
+       'sedan':(('#8d94bd','#e9ebe8'),('#b4bad9','#fafbf8'),('#c9cee6','#ffffff'),('#7d84b0','#dadedc'),('#646b98','#c3c9c8'),('#4c537f','#a9b0b0')),
+       'hatch':(('#8e2230','#c63a34'),('#b5333c','#dd5245'),('#cc4a4c','#ee7460'),('#7f1e2d','#b53230'),('#61182a','#98292b'),('#4a1223','#7d2126')),
+       'dolmus':(('#3d6fa6','#3f86bd'),('#5c8fc4','#63a5d6'),('#cfd6ea','#ffffff'),('#aab3d2','#f1f3f0'),('#2b5282','#2f6c9e'),('#22406b','#285d88'))}[kind]
+    main,top,roof,pillar,low,seam=P;o=tall
+    def text(x,y,v,k,w=0):A.d.text(A.p(x,y),v,font=font(k),fill=s.c('#14141c','#14141c'),anchor='mm',stroke_width=w,stroke_fill=s.c('#14141c','#14141c'))
+    def lamp(x,y,w,h,inner):
+        A.box(x-.6,y-.6,w+1.2,h+1.2,'#4a1418','#7d2620');A.box(x,y,w,h,'#e8251a','#c23022');A.box(x,y,w,h*.34,'#ff6a45','#dc5a42')
+        if w>h:A.box(x+(w*.68 if inner else 0),y,w*.32,h,'#ffd9a8','#f1e4cf');A.box(x+(0 if inner else w*.75),y+h*.55,w*.25,h*.45,'#ff9a3a','#e58a2e')
+        else:A.box(x,y+h*.42,w,h*.24,'#ff9a3a','#e58a2e');A.box(x,y+h*.68,w,h*.2,'#ffd9a8','#f1e4cf')
+    for x in (11,84):A.ell(x,56+o,15,22,'#05060f','#1f2224');A.box(x,60+o,15,9,'#05060f','#1f2224')
+    A.box(6,62+o,98,8,'#0a0b1c','#2b2f31')
+    if kind=='dolmus':
+        for x in (1,101):A.box(x,36,8,15,'#1c2040','#2b2f31');A.box(x+1,37.5,6,11,'#39427a','#87a5b0')
+        A.poly([(12,14),(16,8),(94,8),(98,14),(104,62),(106,102),(4,102),(6,62)],*main)
+        A.poly([(12,14),(16,8),(94,8),(98,14),(102.5,54),(7.5,54)],*pillar);A.poly([(16,8),(94,8),(96,11),(14,11)],*roof)
+        A.poly([(16,50),(19.5,18),(90.5,18),(94,50)],'#1a2048','#31434c');A.poly([(19.5,18),(56,18),(44,50),(16,50)],'#283064','#54707c')
+        for x in (24,42,60,77):A.ell(x,32,11,12,'#0b0e28','#1b272d');A.box(x-1,41,13,9,'#0b0e28','#1b272d')
+        A.box(54.4,18,1.2,32,*pillar);A.poly([(6.8,56),(103.2,56),(103.8,60),(6.2,60)],*top);A.line([(55,54),(55,100)],.6,*seam);A.line([(14,62),(14,98),(96,98),(96,62)],.5,*seam)
+        A.box(27,9.6,56,7.6,'#1b1d2c','#2b2f31');A.box(28,10.4,54,6,'#ffe9b0','#fff6d8');text(55,13.5,'KIZILAY  ULUS',5.2,2)
+        lamp(8,70,8,22,0);lamp(94,70,8,22,1);A.poly([(5,94),(105,94),(106,102),(4,102)],*low)
+    elif kind=='hatch':
+        for x in (12,91):A.ell(x,21,8,6,*seam);A.ell(x+1,21.8,6,4,'#232a58','#6f8a94')
+        A.poly([(16,40),(26,12),(31,7.5),(79,7.5),(84,12),(94,40)],*pillar);A.poly([(28,10),(32,7.5),(78,7.5),(82,10)],*roof);A.box(27,10,56,1.8,*low)
+        A.poly([(23,37),(31,13.5),(79,13.5),(87,37)],'#1a2048','#31434c');A.poly([(31,13.5),(56,13.5),(43,37),(23,37)],'#283064','#54707c')
+        for x in (34,62):A.ell(x,21,13,12,'#0b0e28','#1b272d');A.box(x+1,28,11,9,'#0b0e28','#1b272d')
+        A.line([(54,36),(70,31)],.8,'#05060f','#12181b')
+        A.poly([(12,38),(98,38),(105,47),(106,62),(4,62),(5,47)],*main);A.poly([(12,38),(98,38),(100.5,41),(9.5,41)],*top);A.poly([(4,56),(106,56),(106,62),(4,62)],*low)
+        A.line([(24,41),(22,58),(88,58),(86,41)],.6,*seam);lamp(8,40,9,15,0);lamp(93,40,9,15,1)
+    else:
+        for x in (12,91):A.ell(x,20,8,6,*seam);A.ell(x+1,20.8,6,4,'#232a58','#6f8a94')
+        A.poly([(19,32),(29,11),(34,8.5),(76,8.5),(81,11),(91,32)],*pillar);A.poly([(31,10.5),(35,9),(75,9),(79,10.5)],*roof)
+        A.poly([(25,30),(33,13.5),(77,13.5),(85,30)],'#1a2048','#31434c');A.poly([(33,13.5),(55,13.5),(42,30),(25,30)],'#283064','#54707c')
+        for x in (34,62):A.ell(x,19,13,11,'#0b0e28','#1b272d');A.box(x+1,24,11,6,'#0b0e28','#1b272d')
+        A.ell(38,15.5,8,9,'#080a1e','#141c21');A.line([(27,29),(83,29)],.7,'#0b0e28','#1b272d')
+        A.poly([(14,30),(96,30),(104,39),(6,39)],*top);A.poly([(17,30.5),(93,30.5),(95,33),(15,33)],*roof)
+        A.poly([(6,38),(104,38),(107,46),(106,62),(4,62),(3,46)],*main);A.poly([(6,38),(104,38),(105,40),(5,40)],*top)
+        A.poly([(4,56),(106,56),(106,62),(4,62)],*low);A.line([(27,40),(26,57),(84,57),(83,40)],.6,*seam)
+        if kind=='taxi':
+            for i in range(24):A.box(5.5+i*4.15,40.6+(i%2)*1.2,4.15,1.2,'#14121e','#23262a')   # chequered band
+            A.box(41,1.2,28,8,*seam);A.box(41.8,1.8,26.4,6.6,'#fff0c2','#fff6d8');text(55,5.1,'TAKSİ',6.2,2)
+        lamp(7,45,20,9,1);lamp(83,45,20,9,0)
+    y=46.5+(34 if kind=='dolmus' else 0)
+    A.box(40.5,y,29,8.4,*seam);A.box(41.2,y+.7,27.6,7,'#e9e2d4','#fbfbf7');A.box(41.2,y+.7,3.2,7,'#2a4aa0','#2f56b4')
+    text(57,y+4.3,{'taxi':'06 FM 884','hatch':'06 FM 926','dolmus':'06 FM 962','sedan':'06 FM 104'}[kind],4.5)
+    A.box(50,y-3.9,10,1.4,*seam);A.box(3,60+o,104,7.5,'#23264a','#4b5357');A.box(3,60+o,104,1.4,'#5b6294','#8a9498')
+    for x in (8,92):A.box(x,64.5+o,10,1.6,'#a3231a','#a3362a')
+    A.ell(74,67+o,7,3.6,'#4b5078','#7d878b');A.ell(75,67.7+o,5,2.2,'#05060f','#17191b')
     A.done();return s
 def cat(t):
     """Sitting with its back to us, 72 x 108, the lamplight on its left side."""
@@ -541,12 +569,13 @@ def cat(t):
     tone((fur>.72)*1.,'#2a2340' if n else '#463b39',.35)
     tone(np.clip(a-sh(0,2),0,1),'#7a4636' if n else '#6f5d53',.8);tone(np.clip(a-sh(3,1),0,1),'#ee9444' if n else '#94796a',1.)
     out[...,3]=a*255;s.im.paste(Image.fromarray(out.clip(0,255).astype('uint8'),'RGBA').resize((144,216),Image.BOX),(0,0));return s
+CARS=('taxi','hatch','dolmus','sedan')
 def draw(job):
     name,t=job
-    s={'window':window,'road':road,'roof':roof,'campus':campus,'castle':castle,'taxi':taxi,'cat':cat}[name](t)
-    size={'castle':(160,100),'taxi':(220,160),'cat':(144,216)}.get(name)
+    s=car(t,name) if name in CARS else {'window':window,'road':road,'roof':roof,'campus':campus,'castle':castle,'cat':cat}[name](t)
+    size={'castle':(160,100),'cat':(144,216),'dolmus':(220,240),**{c:(220,160) for c in CARS if c!='dolmus'}}.get(name)
     if size:s.im.crop((0,0)+size).save(OUT/f'{name}-{t}.webp',lossless=True)
     else:s.save(name)
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(3) as pool:list(pool.map(draw,[(n,t) for t in ('night','day') for n in ('window','road','roof','campus','castle','taxi','cat')]))
+    with ProcessPoolExecutor(3) as pool:list(pool.map(draw,[(n,t) for t in ('night','day') for n in ('window','road','roof','campus','castle','cat',*CARS)]))
