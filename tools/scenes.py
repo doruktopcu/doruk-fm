@@ -36,8 +36,8 @@ class Scene:
         v=np.clip(v+BAYER/levels,0,1);v=np.round(v*levels)/levels
         a=np.array(s.im);a[m,:3]=ramp(v,stn if s.n else std)[m];a[m,3]=255
         s.im=Image.fromarray(a);s.d=ImageDraw.Draw(s.im)
-    def glow(s,x,y,rx,ry,col,k,solid=True):
-        if not s.n:return
+    def glow(s,x,y,rx,ry,col,k,day=False):
+        if not s.n and not day:return
         g=np.exp(-(((xx-x)/rx)**2+((yy-y)/ry)**2)*2)*k;g=np.clip(g+BAYER*.05*(g>.03),0,1)
         a=np.array(s.im).astype(float);on=a[...,3:]>0
         a[...,:3]=np.where(on,a[...,:3]+(np.array(hx(col))-a[...,:3])*g[...,None],a[...,:3])
@@ -242,6 +242,7 @@ def window(t):
     fold=.5+.36*np.sin(u*22+.8*np.sin(yy/95))+.14*np.sin(u*47+1)
     rim=np.exp(-u*9)
     s.shade(cur,np.clip(fold*(.78-.35*u)+rim*.35,0,1),[(0,'#0c1034'),(.35,'#2b3468'),(.7,'#6d6488'),(1,'#e09a62')],[(0,'#cdbfa8'),(.4,'#eee3d0'),(1,'#fffdf7')],11)
+    desk(s)
     # tea: a tulip glass on a red and white saucer
     cx=668;A=Art(s,cx-42,328,cx+50,414,6)
     A.ell(cx-38,400,84,12,'#15163a','#c9ab80')
@@ -264,6 +265,95 @@ def window(t):
     A.line([(cx+3,362),(cx+15.5,336)],1.1,'#e6e0e2','#98a2a5');A.ell(cx+13.2,330.5,4.6,7,'#f7f2ea','#aeb7b9');A.ell(cx+14.2,331.6,2.2,4,'#b7b1bd','#7f8a8d')
     A.done();s.glow(cx,398,46,14,'#ff9a4a',.18)
     return s
+def desk(s):
+    """Against the wall, left of the window, so the light comes from the right."""
+    back,front=387,421
+    top=s.mask([(0,back),(349,back),(364,front),(0,front)]);v=np.clip((xx-40)/330,0,1)*.75+np.clip((yy-back)/34,0,1)*.2
+    s.shade(s.mask([(0,front+7),(352,front+7),(352,444),(0,444)]),.2+.3*np.clip(xx/360,0,1),[(0,'#03041a'),(1,'#0d1034')],[(0,'#dccaa8'),(1,'#e0cfae')],8)
+    s.shade(top,v,[(0,'#15122c'),(.5,'#33243e'),(1,'#8a5646')],[(0,'#b98d62'),(.6,'#cda173'),(1,'#e3bd8c')],14)
+    R=random.Random(5)
+    for i in range(46):   # grain
+        y=back+2+(front-back-3)*R.random();x=R.uniform(-20,330);s.line([(x,y),(min(350,x+20+60*R.random()),y+.4)],R.choice(('#1b1632','#3d2a42')),R.choice(('#b98c60','#d8ae7f','#c39769')),.5)
+    s.rect(0,front,364,front+7,'#1c1531','#a87b52');s.line([(0,front),(364,front)],'#a8684a','#f2d3a6',.7);s.line([(0,front+7.5),(364,front+7.5)],'#080920','#7f5c3d',.5)
+    s.line([(349,back),(364,front)],'#c9773f','#f6dcb4',.7);s.line([(364.3,front),(364.3,front+7)],'#c9773f','#f2d3a6',.7)
+    # lamplight on the wall and desk, softer by day
+    warm,k=('#ffb765',1) if s.n else ('#ffdf9a',.75)
+    s.glow(32,336,74,62,warm,.42*k,True);s.glow(32,282,40,26,warm,.34*k,True);s.glow(38,402,92,17,warm,.5*k,True)
+    A=Art(s,0,262,372,432,5)
+    def sh(x,y,w,h):A.ell(x,y,w,h,'#120f27','#a97f57')
+    # a lamp, switched on, standing behind the plant
+    A.ell(11,393,42,7,'#241a2c','#a97f57');A.ell(18,390.5,28,7,'#4a3138','#8f6a3e');A.ell(18,389,28,6.6,'#c98a4c','#d9ab63');A.ell(24,389.6,13,3,'#f0bd7c','#f0cf90')
+    A.box(30.7,308,2.6,84,'#a06a3e','#b98a4a');A.box(32.2,308,1.1,84,'#e8ad68','#ecca88')
+    A.ell(12,308,40,7,'#fff1c8','#fff6d8')   # looking up into the light
+    A.poly([(21,277),(43,277),(52.5,311),(11.5,311)],'#f2a552','#f3cf8d')
+    for f,n,d in ((.78,'#f9b966','#f8dba0'),(.54,'#ffcf85','#fde7b6'),(.28,'#ffe2a8','#fff2cf')):A.poly([(32-11*f,277),(32+11*f,277),(32+20.5*f,311),(32-20.5*f,311)],n,d)
+    A.line([(21,277),(43,277)],1.2,'#d98a45','#d9ab63');A.line([(11.5,311),(52.5,311)],1.2,'#ffe0a0','#e3b870');A.box(31,273.5,2,3.5,'#c98a4c','#c99a52')
+    # a small plant in a clay pot
+    class P:   # drawn at full size around its foot, then set down smaller
+        at=lambda x,y:(51+(x-48)*.72,408+(y-402)*.72)
+        poly=lambda pts,n,d:A.poly([P.at(*v) for v in pts],n,d)
+        line=lambda pts,w,n,d:A.line([P.at(*v) for v in pts],w*.85,n,d)
+        box=lambda x,y,w,h,n,d:A.box(*P.at(x,y),w*.72,h*.72,n,d)
+        ell=lambda x,y,w,h,n,d:A.ell(*P.at(x,y),w*.72,h*.72,n,d)
+    P.ell(22,398,52,10,'#241a2c','#a97f57');px,py=48,371
+    R=random.Random(12)
+    def leaf(x0,y0,x1,y1,w,tone):
+        dx,dy=x1-x0,y1-y0;n=math.hypot(dx,dy);nx,ny=-dy/n*w,dx/n*w
+        pts=[(x0+dx*u+nx*f,y0+dy*u+ny*f) for u,f in ((0,0),(.18,.62),(.42,1),(.7,.8),(.9,.34),(1,0),(.9,-.34),(.7,-.8),(.42,-1),(.18,-.62))]
+        P.poly(pts,*tone);P.poly(pts[:6],*((('#2b3a74','#8fb866') if tone[1]!='#4f7c46' else ('#18224f','#5d8c50'))));P.line([(x0,y0),(x1,y1)],.5,'#46548c','#c5dc9c')
+    for x1,y1,w,d in ((22,338,6,1),(74,342,6,1),(34,316,6.5,1),(64,318,6.5,1),(47,306,6.5,0),(25,355,5.5,0),(72,358,5.5,0),(38,332,6,0),(58,334,6,0)):
+        bx,by=px+(x1-px)*.45,py-(py-y1)*.5;P.line([(px,py),(bx,by)],1,'#1c2856','#5f8a4e');leaf(bx,by,x1,y1,w,('#141d47','#4f7c46') if d else ('#1f2c62','#6f9e54'))
+    P.poly([(34,373),(62,373),(58.5,402),(37.5,402)],'#5e3340','#c4714a');P.poly([(52,373),(62,373),(58.5,402),(51,402)],'#94513f','#dd8d62');P.poly([(34,373),(38,373),(40.5,402),(37.5,402)],'#3c2238','#a65b3b')
+    P.box(32,369,32,6,'#7a4342','#d27e55');P.box(54,369,10,6,'#b5684a','#eaa076');P.box(32,374.4,32,.8,'#371f33','#9a5436');P.ell(34.5,368,27,3,'#1a1228','#5b4130')
+    # laptop, turned a little towards the monitor: lid, then the keyboard deck
+    turn,lean=math.radians(20),math.radians(14)
+    def at(a,b,up=0):   # across, towards us, up
+        X,F=a*math.cos(turn)+b*math.sin(turn),b*math.cos(turn)-a*math.sin(turn);k=1+F*.0016
+        return 127+X*k,392+F*.3*k-up*k
+    lid=lambda a,v:at(a,-v*math.sin(lean),1.5+v*math.cos(lean))
+    def lrect(a,v,w,h,n,d):A.poly([lid(a,v),lid(a+w,v),lid(a+w,v-h),lid(a,v-h)],n,d)
+    def drect(a,b,w,h,n,d):A.poly([at(a,b,1.5),at(a+w,b,1.5),at(a+w,b+h,1.5),at(a,b+h,1.5)],n,d)
+    A.poly([at(-46,2),at(44,-1),at(47,58),at(-43,62)],'#120f27','#a97f57')
+    lrect(-43,65,86,65,'#59618f','#c9cecd');A.line([lid(-43,65),lid(43,65)],.8,'#9aa3cf','#f4f6f4');A.line([lid(43,65),lid(43,0)],.7,'#a8684a','#f4f6f4')
+    lrect(-41.4,63.4,82.8,60,'#0a0c22','#1f2629');lrect(-39.4,60.6,78.8,54,'#101a3a','#22323b');lrect(-39.4,60.6,78.8,4.4,'#1c2a56','#31454f')
+    for k,c in enumerate((('#e0604a','#d9705c'),('#e8b24a','#e0b45c'),('#5fb87a','#6fbb83'))):
+        x,y=lid(-36.6+3.6*k,58.4);A.ell(x-1,y-1,2,2,*c)
+    for k in range(7):   # a test run, all green
+        v=52.6-5.9*k;A.line([lid(-36.6,v-1.7),lid(-35.3,v-3),lid(-33,v)],.9,'#63d08c','#72d397');lrect(-29.4,v-.6,(34,27,41,30,22,38,12)[k],1.8,'#8fa6d8','#a9c0c8')
+        if k<6:lrect(23,v-.6,9.5,1.8,'#3d5288','#57727d')
+    A.poly([at(-43,0),at(-43,58),at(-43,58,1.5),at(-43,0,1.5)],'#2a3060','#969d9c');A.poly([at(-43,58),at(43,58),at(43,58,1.5),at(-43,58,1.5)],'#3a4170','#b4bab8')
+    drect(-43,0,86,58,'#6b74a4','#dde0de');A.line([at(-43,58,1.5),at(43,58,1.5)],.6,'#a3abd6','#ffffff');A.line([at(43,0,1.5),at(43,58,1.5)],.6,'#b0704e','#ffffff')
+    drect(-39,4.5,78,28,'#262c56','#59656a')
+    for rr in range(4):
+        for k in range(15):drect(-38.2+76.8*k/15,5.6+6.7*rr,4.3,5,'#3d4678','#79868b')
+    drect(-15,36.5,30,17,'#59618f','#c4c9c7')
+    # monitor on its stand
+    sh(222,396,66,8);A.poly([(252,362),(268,362),(270,396),(250,396)],'#363d6a','#aab0b0');A.poly([(262,362),(268,362),(270,396),(263,396)],'#5b648f','#ced3d1')
+    A.ell(230,391.5,60,8.5,'#2b315c','#98a0a0');A.ell(230,390,60,8,'#4a527f','#c6cbca')
+    A.box(194,284,132,82,'#1d2350','#262d31');A.box(194,284,132,.9,'#4d568a','#69757a');A.box(325,284,1,82,'#b0704e','#8d999c');A.box(197,287,126,73,'#0f1838','#1f2d36')
+    A.box(197,287,25,73,'#141f45','#263741');A.box(222,287,101,5,'#18244e','#2c404b');A.box(224,287,24,5,'#0f1838','#1f2d36');A.box(227,289,16,1.6,'#b9c6ea','#c3d4da')
+    for k in range(11):A.box(200+(2.5 if k%4 else 0),294+5.6*k,(15,11,14,9,16,12,10,15,12,10,14)[k],1.6,'#4a5c94' if k!=5 else '#e39a52','#5f7a86' if k!=5 else '#e8a868')
+    C={'k':('#d98ac0','#d796c0'),'f':('#7fb4f0','#86b9e0'),'s':('#f0a860','#eab070'),'t':('#b4c0e4','#bccdd4'),'g':('#6fcf97','#7bcb9c'),'c':('#50608f','#627d88')}
+    code=((0,'k8 f16 t6'),(1,'t12 k4 s14'),(1,'f12 t18'),(2,'k6 t14 g10'),(2,'t9 f13 s9'),(1,'k9 t8'),(0,''),(0,'c34'),(0,'k8 f20 t8'),(1,'t10 g16'),(1,'k9 t12 s8'))
+    for k,(ind,line) in enumerate(code):
+        y=295.5+5.6*k;A.box(225,y,2.2,1.4,'#3a4a7e','#4a636e');x=231+5*ind
+        for w in line.split():A.box(x,y-.1,int(w[1:]),1.7,*C[w[0]]);x+=int(w[1:])+2
+    for k in range(22):A.box(312,294+2.8*k,(4,6,7,5,8,3,6,8,5,2,0,7,8,4,6,5,0,0,0,0,0,0)[k],.9,'#33447c','#48616d')   # overview strip
+    A.ell(259,361.6,2,2,'#7fb4f0','#9fb0b4')
+    # keyboard and mouse
+    sh(204,411,104,5);A.poly([(210,402),(302,402),(306,413),(206,413)],'#4d5583','#e8e9e5');A.poly([(206,413),(306,413),(305.5,415),(206.5,415)],'#2a3060','#b4b9b6')
+    for rr in range(4):
+        y=403+2.4*rr;a,b=211.5-.9*rr,300.5+.9*rr;n=18
+        for k in range(n):
+            if rr==3 and 5<=k<=11:continue
+            A.box(a+(b-a)*k/n,y,(b-a)/n-.8,1.7,'#232954' if (rr,k)!=(0,0) else '#d9814a','#ffffff' if (rr,k)!=(0,0) else '#e99a62')
+        if rr==3:A.box(a+(b-a)*5/n,y,(b-a)*7/n-.8,1.7,'#232954','#ffffff')
+    A.poly([(313,400),(343,400),(349,417),(315,417)],'#171a3e','#59666b')
+    A.ell(323,403,13,10.5,'#10122c','#3c464a');A.ell(323.5,402,12,10,'#5d6694','#f3f4f1');A.ell(330,403,5,8,'#8a7f9c','#ffffff');A.line([(329.3,402.3),(329.3,406.5)],.5,'#2a3060','#aab1b0')
+    A.done()
+    s.glow(40,352,24,44,'#ffb765',.36)   # lamplight catching the leaves
+    # the screens light the desk and wall at night
+    s.glow(260,325,100,66,'#5a78d8',.2);s.glow(260,404,64,14,'#6f8ae0',.28);s.glow(137,354,62,44,'#4f72cc',.16);s.glow(137,394,44,10,'#6f8ae0',.22)
 def road(t):
     s=Scene(t);vx,vy=590,325
     s.poly([(290,322),(344,279),(400,276),(400,330),(290,330)],'#0b0f31','#a5bf92');s.poly([(690,243),(705,243),(760,262),(760,330),(690,330)],'#0b0f31','#b3c9a0')

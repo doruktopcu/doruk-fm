@@ -474,6 +474,11 @@ const cityMotion = (() => {
   const cats=pictures('cat');
   const ready=el=>el.complete&&el.naturalWidth>0;
   function windowsill(t){
+    // Cursors blinking on the desk's two screens.
+    if(t%1.1<.62||reduce.matches){
+      c.fillStyle=day?'#d9e6ea':'#dfe7ff';
+      c.fillRect(545,701,2.5,7);c.fillRect(223,747,2.5,7);
+    }
     // Steam: a few slow curls that thin out as they climb.
     for(let i=0;i<3;i++)for(let k=0;k<26;k++){
       const u=k/26,x=1326+i*9+(3+15*u)*Math.sin(u*5.2+i*2.1-t*(.75+i*.12)),y=694-k*5;

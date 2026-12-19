@@ -90,6 +90,13 @@ footer{position:relative;margin:0 var(--edge);display:flex;flex-direction:column
 @media(min-aspect-ratio:2/1) {
  .panorama .plate{bottom:-6svh;width:199svh;mask-image:linear-gradient(90deg,transparent,#000 26%),linear-gradient(0deg,transparent,#000 10%);mask-composite:intersect}
 }
+/* The desk sits at the far left, so this scene fades less, and reaches the edge where it can. */
+@media(min-aspect-ratio:2/1) and (min-width:901px) and (min-height:571px) {
+ body[data-i="0"] .panorama .plate{mask-image:linear-gradient(90deg,transparent,#000 3%),linear-gradient(0deg,transparent,#000 10%)}
+}
+@media(min-aspect-ratio:2/1) and (max-aspect-ratio:9/4) and (min-width:901px) and (min-height:571px) {
+ body[data-i="0"] .panorama .plate{width:min(100%,220svh)}
+}
 @media(max-height:750px) and (min-width:901px) {
  :root{--head:9.8svh;--foot:clamp(6.45rem,15svh,7.1rem)}
  .info{margin-top:clamp(1.2rem,calc(16svh - 6vw),5rem)}
@@ -115,6 +122,7 @@ footer{position:relative;margin:0 var(--edge);display:flex;flex-direction:column
  #intro{font-size:clamp(1.04rem,min(4.5vw,2.23svh),1.55rem);line-height:1.37;max-width:23em;margin-top:.69em}
  #read{font-size:clamp(.92rem,3.75vw,1.13rem);margin-top:.78em}
  .panorama .plate{height:61%;width:100%;right:0;object-fit:cover;object-position:75% 100%}
+ body[data-i="0"] .panorama .plate{object-position:85% 100%}
  body[data-i="1"] .panorama .plate{object-position:92% 100%}
  footer{margin:0 2.1vw;padding-bottom:max(.65rem,env(safe-area-inset-bottom))}
  #rail{height:clamp(2.35rem,4.8svh,3.5rem);margin-bottom:.35rem}
@@ -140,6 +148,8 @@ footer{position:relative;margin:0 var(--edge);display:flex;flex-direction:column
  :root{--head:clamp(3.1rem,10svh,4.4rem);--foot:clamp(5rem,15svh,6rem)}
  .info{width:47vw;margin-top:3.7svh}
  .panorama .plate{width:min(100%,190svh);height:auto;object-fit:contain;right:0;bottom:-3vw;mask-image:linear-gradient(90deg,transparent 0%,#0006 30%,black 58%),linear-gradient(0deg,transparent,#000 13%);mask-composite:intersect}
+ /* No room for the desk beside the text here, so the scene starts at the window. */
+ body[data-i="0"] .panorama .plate{mask-image:linear-gradient(90deg,transparent 41%,black 43%),linear-gradient(0deg,transparent,#000 13%)}
  #intro{font-size:1rem;max-width:21em}
  #headline{font-size:5.55vw;min-height:0}
  body:not(.expanded) #headline{min-height:0}
