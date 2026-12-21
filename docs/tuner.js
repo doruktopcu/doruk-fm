@@ -52,6 +52,8 @@
     document.body.dataset.i=current;
     cityMotion.scene(current);
     reader.setLanguage(lang);
+    if(current!==0)desk.close(false);
+    desk.setLanguage(lang);
     $('lang').textContent=t('TR','EN');$('lang').setAttribute('aria-label',t('Türkçe','English'));
     $('freq').textContent=freqs[current]+' MHz';
     $('headline').textContent=s.title[lang];
@@ -89,6 +91,7 @@
   }
   const stationPages=['about','projects','publication','after-hours'];
   function tune(n){
+    desk.close(false);
     if(reader.isOpen()){
       if(n!==hiddenStation){
         reader.open(stationPages[n]);
@@ -99,7 +102,7 @@
     selectStation(n);
   }
   $('lang').onclick=()=>{lang=1-lang;draw(false)};
-  $('wordmark').onclick=()=>{if(reader.isOpen())reader.close(false);selectStation(0)};
+  $('wordmark').onclick=()=>{desk.close(false);if(reader.isOpen())reader.close(false);selectStation(0)};
   $('read').onclick=()=>{
     if(current===hiddenStation){
       if(sound){cityMotion.morse();radioSound.tune(current)}
@@ -112,6 +115,7 @@
   document.addEventListener('keydown',e=>{
     if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||pointer!==null)return;
     if(document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,select,[contenteditable=true]'))return;
+    if(desk.isOpen()&&!e.target.closest?.('footer'))return;
     if(reader.isOpen()&&e.target.closest?.('#reader')&&!/^([1-4]|ArrowLeft|ArrowRight)$/.test(e.key))return;
     let d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;
     if(document.activeElement===p){if(e.key==='ArrowUp')d=1;if(e.key==='ArrowDown')d=-1}
@@ -174,7 +178,7 @@
   const stage=$('stage');
   stage.addEventListener('touchstart',e=>{
     swipe=null;
-    if(!reader.isOpen()&&!e.target.closest('a,button')&&e.touches.length===1)swipe=e.touches[0]
+    if(!reader.isOpen()&&!desk.isOpen()&&!e.target.closest('a,button')&&e.touches.length===1)swipe=e.touches[0]
   },{passive:true});
   stage.addEventListener('touchend',e=>{
     if(!swipe)return;

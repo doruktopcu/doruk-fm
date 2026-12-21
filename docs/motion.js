@@ -495,7 +495,8 @@ const cityMotion = (() => {
   }
   // Drawn by tools/scenes.py, one picture for night and one for day.
   const pictures=name=>['night','day'].map(time=>document.getElementById(name+'-'+time));
-  const cats=pictures('cat');
+  const cats=pictures('cat'),crossCats=pictures('cat-cross');
+  let mood='',moodAt=0,stirAt=-1e4; // see clicks.js
   const ready=el=>el.complete&&el.naturalWidth>0;
   function windowsill(t){
     // Cursors blinking on the desk's two screens.
@@ -503,6 +504,33 @@ const cityMotion = (() => {
       c.fillStyle=day?'#d9e6ea':'#dfe7ff';
       c.fillRect(546,702,3,6);c.fillRect(222,747,3,6);
     }
+    // A phone lies behind the mouse. Every ten seconds something comes in.
+    const lit=t%10>6&&!reduce.matches;
+    if(lit){
+      c.globalAlpha=day?.18:.14;c.fillStyle='#8fb4ff';
+      c.fillRect(648,776,54,20);c.fillRect(654,772,42,28);c.globalAlpha=1;
+    }
+    for(let r=0;r<8;r++){
+      const x=658+r,y=780+r*2;
+      c.fillStyle=day?'#8d6a48':'#0c0a20';c.fillRect(x+2,y+2,34,2);
+      c.fillStyle=day?'#2a3238':'#20254c';c.fillRect(x,y,34,2);
+      if(r&&r<7){c.fillStyle=lit?(day?'#bcd4f6':'#7f9cf0'):(day?'#11171b':'#090b1f');c.fillRect(x+2,y,30,2)}
+      if(lit&&r>2&&r<5){c.fillStyle='#ffffff';c.fillRect(x+8,y,20,2);c.fillStyle='#ff9a46';c.fillRect(x+4,y,4,2)}
+    }
+    // The spoon. Clicked, it goes round and touches the glass on the right once
+    // a turn, in time with the sound (stir in sound.js).
+    const since=(performance.now()-stirAt)/1000,ease=v=>{const q=Math.max(0,Math.min(1,v));return q*q*(3-2*q)};
+    const w=reduce.matches||since>2.5?0:ease(since/.16)*ease((2.4-since)/.38),turn=2*Math.PI*(since-.16)/.36;
+    const mix=(a,b)=>a+(b-a)*w,bx=mix(1342,1336+15*Math.cos(turn)),by=mix(723,719+3*Math.sin(turn)),tx=mix(1366,1359+5*Math.cos(turn)),ty=mix(674,672+2*Math.sin(turn));
+    const dot=(colour,x,y,w=2,h=2)=>{c.fillStyle=colour;c.fillRect(Math.round(x/2)*2,Math.round(y/2)*2,w,h)};
+    if(w>.05)for(let k=0;k<9;k++){ // the tea turning after it
+      const a=turn-.35-k*.3;
+      c.globalAlpha=w*(1-k/9)*.9;dot(day?'#ffd9a8':'#ffb066',1335+20*Math.cos(a),718+2.6*Math.sin(a));
+    }
+    c.globalAlpha=1;
+    const long=Math.round((by-ty)/2);
+    for(let k=0;k<=long;k++)dot(day?'#98a2a5':'#e6e0e2',bx+(tx-bx)*k/long,by-2*k);
+    dot(day?'#aeb7b9':'#f7f2ea',tx-4,ty-10,8,12);dot(day?'#aeb7b9':'#f7f2ea',tx-2,ty-12,4,16);dot(day?'#7f8a8d':'#b7b1bd',tx,ty-8,2,8);
     // Steam: a few slow curls that thin out as they climb.
     for(let i=0;i<3;i++)for(let k=0;k<26;k++){
       const u=k/26,x=1326+i*9+(3+15*u)*Math.sin(u*5.2+i*2.1-t*(.75+i*.12)),y=694-k*5;
@@ -983,19 +1011,83 @@ const cityMotion = (() => {
       c.globalAlpha=fold;c.fillStyle='#2a0418';c.fillRect(px+i*PX,top,PX,11*PX);c.globalAlpha=1;
     }
   }
+
+  // Two pigeons, a pixel to a block. On the chimney; on phones, where the
+  // picture is cropped short of it, on the ledge. Startled, they are gone for
+  // ten seconds (clicks.js).
+  const pigeons=(()=>{
+    const perched=[[
+      '............hhh...','...........hhehh..','...........hhhhok.','..........gghh..k.','.........nggn.....','.......bnnnnn.....','.....wwwbnnnn.....',
+      '...wwswswbnnn.....','..wwswswswbnnb....','.ttwwswswwbbbb....','ttt.wwwwwbbbb.....','t......bbbbb......','........l..l......','........ll.ll.....'
+    ],[
+      '....ccc.....','...ccecc....','...ccccok...','...gcccc.k..','..nggggn....','.nnnnnnnn...','.nnnnnnnnw..','wbnnnnnnbw..','wbbnnnnbbww.','wwbbbbbbbww.','.wbbbbbbbw..','...bbbbbb...','....l..l....','...ll.ll....'
+    ]];
+    const wings=[
+      ['.....ww...........','.....wsw..........','......wsww........','......wwsww.......','.......wwsww......','.......wwwwwhhh...','..tt..bwwwwnhehok.','ttttbbbbbbbnnhh...','..tttbbbbbbnn.....','......bbbbb.......'],
+      ['','','','','','............hhh...','..ttwwwwwwwnhehok.','twwwswswswwnnhh...','..tttbwwwbbnn.....','......bbbbb.......'],
+      ['','','','','','............hhh...','..tt..bbbbbnhehok.','ttttbbwwwwwnnhh...','..tttbwwswwnn.....','.....wwswwb.......','....wwsww.........','....wsw...........','....ww............']
+    ];
+    const skins=[ // night then day, darker bird then paler one
+      [{h:'#3d4274',n:'#5b3f7c',g:'#35607c',b:'#6d74a6',w:'#2a2f60',s:'#9aa2d0',t:'#3a3f70',e:'#ffa03c',o:'#a88a96',k:'#14173a',l:'#b04a52'},
+       {c:'#7f88ba',n:'#69508c',g:'#457a8a',b:'#8089b8',w:'#3d4478',s:'#8a92c4',t:'#4a5184',e:'#1a1d44',o:'#d8d0dc',k:'#1c1f48',l:'#b04a52'}],
+      [{h:'#3f4149',n:'#6b4a70',g:'#4a7a72',b:'#8f8c90',w:'#3a3a42',s:'#e4e2e0',t:'#5c5a62',e:'#f08020',o:'#c49a80',k:'#26262c',l:'#cc3440'},
+       {c:'#8795a6',n:'#7a5a84',g:'#5c9084',b:'#a8a6ac',w:'#50525c',s:'#c8c8cc',t:'#6a6c76',e:'#2c2e36',o:'#f0e4dc',k:'#34363e',l:'#cc3440'}]
+    ];
+    let left=-1e5;
+    function draw(rows,skin,x,y,flip,wide=18){
+      x=Math.round(x/2)*2;y=Math.round(y/2)*2;
+      rows.forEach((row,j)=>[...row].forEach((v,i)=>{
+        if(v==='.')return;
+        c.fillStyle=skin[v]||skin.c;
+        if(!day&&(row[i-1]||'.')==='.'&&!flip&&'hcnwt'.includes(v))c.fillStyle='#b8713f'; // lamplight
+        c.fillRect(x+2*(flip?wide-1-i:i),y+2*j,2,2);
+      }));
+    }
+    const homes=()=>narrow.matches?[[1384,650],[1418,646]]:[[1600,392],[1634,392]];
+    return {
+      draw(t){
+        const s=(performance.now()-left)/1000,still=reduce.matches;
+        homes().forEach(([x,y],i)=>{
+          const skin=skins[day?1:0][i],off=s-i*.13,back=s-7.5-i*.3,wing=wings[[0,1,2,1][Math.floor(t*(back>1.7?17:13)+i*2)%4]];
+          if(off<0||s>=10+i*.3||s>10.4){
+            // At home: the dark one leans over now and then, the pale one shuts its eyes.
+            let rows=perched[i];const beat=(t+i*2.7)%7.3;
+            if(!still&&!i&&beat>5.2&&beat<6.4)rows=rows.map((r,j)=>j<4?'.'+r.slice(0,-1):r);
+            if(!still&&i&&beat>4.8&&beat<6.6)rows=rows.map(r=>r.replace('e','n'));
+            draw(rows,skin,x,y);
+          }else if(!still&&off<2.6){
+            const u=off/2.6; // up and away over the city
+            draw(wing,skin,x-(640+90*i)*u**1.5,y-12-(500+30*i)*u**.85+8*Math.sin(off*5+i),true);
+          }else if(!still&&back>0){
+            const v=1-Math.min(1,back/2.5); // and gliding back in
+            draw(wing,skin,x-(720-120*i)*v**1.35,y+6-440*v**1.6-26*Math.sin(Math.PI*Math.min(1,v*2.2))*(v<.45),false);
+          }
+        });
+      },
+      startle(){
+        left=performance.now();
+        if(reduce.matches){sync();setTimeout(sync,10450)}
+      },
+      spot(){const [[x,y],[x1]]=homes();return [(x+x1+24)/2,y+14,x1+24-x,40]}
+    };
+  })();
   function rooftop(t){
     castle(t);
+    pigeons.draw(t);
   }
   // The cat sits closest to us, so it is drawn straight onto the page
   // once everything behind it is there.
   function cat(t){
-    const x=1236,ledge=698,el=cats[day?1:0],S=2;
+    // Petted, it flicks an ear. Petted too often, it spins round and hisses.
+    const since=mood?(performance.now()-moodAt)/1000:9,cross=mood==='ksss'&&since<1.7;
+    const facing=cross&&(reduce.matches||since>.08&&since<1.62);
+    const x=1236,ledge=698,el=(facing?crossCats:cats)[day?1:0],S=2;
     if(!ready(el))return;
     // The tail hangs over the edge and swings now and then.
     const swing=Math.sin(t*1.15)*(.45+.55*Math.sin(t*.19)**2),tail=[];
     for(let k=0;k<=40;k++){
       const u=k/40;
-      tail.push([(x+57+12*Math.sin(u*2.4)+swing*20*u*u-(u>.7?(u-.7)*56:0))/S,(ledge-9+u*74-(u>.78?(u-.78)*52:0))/S,(4.6-1.5*u)/S]);
+      tail.push([(x+57+12*Math.sin(u*2.4)+swing*20*u*u-(u>.7?(u-.7)*56:0))/S,(ledge-9+u*74-(u>.78?(u-.78)*52:0))/S,(cross?7.4-2*u+1.3*(k%4>1):4.6-1.5*u)/S]);
     }
     for(const [dx,dy,tone] of [[1,0,day?'#54474b':'#2c3770'],[0,-1,day?'#a88a79':'#f39a48'],[-1,0,day?'#a88a79':'#f39a48'],[0,0,day?'#2b2527':'#0a0b1e']]){
       screen.fillStyle=tone;
@@ -1004,9 +1096,12 @@ const cityMotion = (() => {
         screen.fillRect((left+dx)*S,(row+dy)*S,Math.max(1,Math.round(a+half)-left)*S,S);
       }
     }
-    screen.imageSmoothingEnabled=false;screen.drawImage(el,x,ledge-106,72,108);
+    screen.imageSmoothingEnabled=false;
+    // Half way round it is seen from the side, so narrower for a moment.
+    if(cross&&!reduce.matches&&(since<.16||since>1.54))screen.drawImage(el,x+14,ledge-106,44,108);
+    else screen.drawImage(el,x+(facing&&!reduce.matches&&since<1.2?S*(Math.floor(since*22)%2):0),ledge-106,72,108);
     // An ear flicks every few seconds.
-    if(t%6.5>6.28&&!reduce.matches){
+    if(!cross&&(t%6.5>6.28||mood==='mrr'&&since<.42&&since%.2<.12)&&!reduce.matches){
       screen.fillStyle=day?'#2b2527':'#0a0b1e';
       [[23,2],[21,4],[19,5],[18,6],[18,5],[18,5]].forEach(([i,w],j)=>screen.fillRect(x+i*S,ledge-100+j*S,w*S,S));
     }
@@ -1043,7 +1138,7 @@ const cityMotion = (() => {
     if(view===skyline)for(let i=0;i<nightCount;i++)paintRoom(lateFlats[i],1);
     frame=requestAnimationFrame(update);
   }
-  for(const el of [...castles,...cats,...street.images])el.addEventListener('load',()=>{if(view!==skyline)sync()});
+  for(const el of [...castles,...cats,...crossCats,...street.images])el.addEventListener('load',()=>{if(view!==skyline)sync()});
   narrow.addEventListener('change',()=>{if(place===3)sync()});
   outline.addEventListener('load',()=>{if(!day){lastSky=-1;nightSky(elapsed)}});
   reduce.addEventListener('change',sync);
@@ -1055,6 +1150,12 @@ const cityMotion = (() => {
   sync();
   return {
     clock,afterHours,morse,
+    stir(){stirAt=performance.now()},
+    startle:pigeons.startle,pigeons:pigeons.spot,
+    pet(sound){
+      mood=sound;moodAt=performance.now();
+      if(reduce.matches){sync();setTimeout(sync,1750)}
+    },
     daylight(on){if(on!==day){day=on;sync();fetchViews()}},
     scene(n){
       if(n===place)return;

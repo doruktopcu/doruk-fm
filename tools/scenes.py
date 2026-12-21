@@ -227,6 +227,56 @@ class Scene:
         """Lettering for save() to add, its top left corner at block x, y."""
         s.signs.append((text,font,round(x),round(y),s.c(n,d)))
     def save(s,n): publish(s.im.crop((0,0,1774,887)),f'{n}-{s.t}',s.signs,s.hold)
+# "Buraya bakarlar", pasted up over the top two floors of the block by the bus stop.
+# The eye in seven reds, dark to light, one digit to a 2px block.
+EYE='555555555565566666666666666666666666666665556666666666 '\
+    '555555555555555555666666666555555554444333334455666666 '\
+    '445555555555555555555555554443332222222222222233456666 '\
+    '444444444444444444444433322222122221111122333344445666 '\
+    '444444444444433333322111111111111111223344455555555566 '\
+    '433333333333222111111111111111111223444455555555556666 '\
+    '333333332211111111100011111111222334444555555555556666 '\
+    '333322221111110000000111111122223334445555555555556666 '\
+    '322222111111000000011111111122223333444455555555555666 '\
+    '222221111110011111111111111111222233344444555555555556 '\
+    '222111111111111111111111111111112223334444444555555556 '\
+    '222111111111111111111111111111111122233344444444555556 '\
+    '222111111111111111111111110111222111112334444444455556 '\
+    '222111221111111111000000000000000122211123344444455555 '\
+    '222222222211111110000000000013200000111111233444455556 '\
+    '222222222222111100110000000025620121000111112344455556 '\
+    '222222222222211112210000000001221244310001112344455566 '\
+    '322222222222211122210011000001222255432100112234455666 '\
+    '333333222222211223310111000001222366543210001223556666 '\
+    '333333333332212233331111111111222566654222222334566666 '\
+    '444333333322222233332111111111225666654333344555566666 '\
+    '444444554333222223333311111111256666544333445556666666 '\
+    '555555554433332222233332211224555555443334455566666666 '\
+    '555555555444443333333333333444455444333444455666666666 '\
+    '555555555544333222332333334444444433334444556666666666 '\
+    '666555555444332222222222233333333333444445566666666666 '\
+    '666555555554443222122222222333333333444455666666666666 '\
+    '666665555555554432222222222233333334445556666666666666 '\
+    '666666666666655544333222222333334444455566666666666666 '\
+    '666666666666665555444433333334444455556666666666666666 '\
+    '666666666666666555555554444444555555666666666666666666 '
+CAPS=dict(B='xx. x.x xx. x.x xx.',U='x.x x.x x.x x.x xxx',R='xx. x.x xx. x.x x.x',A='.x. x.x xxx x.x x.x',Y='x.x x.x .x. .x. .x.',K='x.x x.x xx. x.x x.x',L='x. x. x. x. xx')
+def poster(im,night):
+    a=np.array(im.convert('RGBA'));dark,white,top=('#070817','#b9bad2','#4f1a30') if night else ('#0a0a0c','#f7f5f0','#8a2430')
+    reds=('#0a0614','#1c0a1a','#300f20','#461527','#5b1c2e','#702535','#8c3a48') if night else ('#100406','#2a080c','#460d12','#62141a','#7e1c22','#96242a','#ba3a3c')
+    for y in range(388,506):a[y,1450:1570,:3]=np.median(a[y,1568:1570,:3],0)   # a blind wall there
+    x,y=1452,400;a[y:y+84,x:x+116,:3]=hx(dark);a[y:y+2,x:x+116,:3]=hx(top)
+    a[y+84:y+86,x+2:x+118,:3]=(a[y+84:y+86,x+2:x+118,:3]*.8).astype('uint8')   # its shadow
+    a[y+20:y+82,x+4:x+112,:3]=np.array([[hx(reds[int(v)]) for v in row] for row in EYE.split()],'uint8').repeat(2,0).repeat(2,1)
+    x+=2;y+=6
+    for ch in 'BURAYA BAKARLAR':
+        if ch==' ':x+=4;continue
+        rows=CAPS[ch].split()
+        for j,row in enumerate(rows):
+            for i,v in enumerate(row):
+                if v=='x':a[y+2*j:y+2*j+2,x+2*i:x+2*i+2,:3]=hx(white)
+        x+=2*len(rows[0])+2
+    return Image.fromarray(a)
 def publish(im,name,signs=(),hold=None):
     size=im.size;raw=im;im=pixelate(im)
     if hold:   # already drawn block by block: keep those exactly as they are
@@ -246,6 +296,7 @@ def publish(im,name,signs=(),hold=None):
                     if v=='x':d.point((x+i,y+j),fill=tone)
             x+=len(rows[0])+1
     im.alpha_composite(letters.resize((letters.width*LP,letters.height*LP),Image.NEAREST).crop((0,0)+size))
+    if name.startswith('road'):im=poster(im,name.endswith('night'))
     im.save(OUT/f'{name}.webp',lossless=True,method=6)
 class Art:
     """A patch of a scene drawn K times larger and scaled down, for fine detail."""
@@ -400,7 +451,7 @@ def window(t):
     A.line([(cx-hw(v)*.8,v) for v in np.linspace(350.5,357,9)],.8,'#ffffff','#ffffff')
     A.ell(cx-16.4,347,32.8,4.6,'#e4dfe2','#ffffff');A.ell(cx-15.3,347.7,30.6,3.2,'#3a3c64','#cfdfe2')
     A.ell(cx-11,394,22,4.4,'#c9c4ce','#f4f8f8')
-    A.line([(cx+3,362),(cx+15.5,336)],1.1,'#e6e0e2','#98a2a5');A.ell(cx+13.2,330.5,4.6,7,'#f7f2ea','#aeb7b9');A.ell(cx+14.2,331.6,2.2,4,'#b7b1bd','#7f8a8d')
+    # motion.js puts the spoon in, so that it can stir
     A.done();s.glow(cx,398,46,14,'#ff9a4a',.18)
     return s
 def desk(s):
@@ -797,9 +848,10 @@ def roof(t):
     # aerial
     s.rect(759,180,762,L(760),'#2a2036','#6c7376');s.line([(759,180),(759,L(760))],'#a8663a','#a9b1b3')
     for y in (212,250,290):s.rect(757,y,764,y+3,'#3a2c40','#565e62')
-    s.line([(668,215),(772,184)],'#c17a44','#7d8689',2)
+    s.line([(708.5,204),(812.5,173)],'#c17a44','#7d8689',2)   # balanced on the pole
     for j in range(8):
-        x=674+12.5*j;y=215-31*(x-668)/104;s.line([(x-7,y-7),(x+7,y+6)],'#b06d40','#8d979a',.7)
+        x=760.5+12.5*(j-3.5);y=188.5-31*(x-760.5)/104;s.line([(x-7,y-7),(x+7,y+6)],'#b06d40','#8d979a',.7)
+    s.rect(757,185,764,191,'#3a2c40','#565e62')
     s.line([(760,206),(752,222),(757,250)],'#141638','#4c5356')
     return s
 def rider(A,cx,top,k,look,floor,face=False):
@@ -926,12 +978,19 @@ def oncoming(t,kind):
     A.box(3,60+o,104,8,'#23264a','#4b5357');A.box(3,60+o,104,1.8,'#6d74a6','#9aa4a8')
     A.box(3,66+o,104,2,'#15183a','#363d40')
     A.done();return s
-def cat(t):
-    """Sitting with its back to us, 72 x 108, the lamplight on its left side."""
+def cat(t,cross=False):
+    """Sitting with its back to us, 72 x 108, the lamplight on its left side. Cross, it has turned round."""
     K=6;m=Image.new('L',(144*K,216*K));d=ImageDraw.Draw(m);u=lambda *v:[c*4*K for c in v]
-    for a,b,rx,ry in ((19,39,12.4,15),(16.8,26,8.2,10),(14.5,13.8,7.7,6.8),(12,49,7,4.5),(25.5,49,7,4.5)):d.ellipse(u(a-rx,b-ry,a+rx,b+ry),fill=255)
-    d.polygon(u(8.6,20,21,20,25,30,9.5,30),fill=255);d.rectangle(u(8,44,30.5,51),fill=255)
-    for e in ((6.9,12.5,6.6,2.6,12.6,7.4),(16.4,7.4,22.4,2.6,22.1,12.5)):d.polygon(u(*e),fill=255)
+    if not cross:
+        for a,b,rx,ry in ((19,39,12.4,15),(16.8,26,8.2,10),(14.5,13.8,7.7,6.8),(12,49,7,4.5),(25.5,49,7,4.5)):d.ellipse(u(a-rx,b-ry,a+rx,b+ry),fill=255)
+        d.polygon(u(8.6,20,21,20,25,30,9.5,30),fill=255);d.rectangle(u(8,44,30.5,51),fill=255)
+        for e in ((6.9,12.5,6.6,2.6,12.6,7.4),(16.4,7.4,22.4,2.6,22.1,12.5)):d.polygon(u(*e),fill=255)
+    else:
+        for a,b,rx,ry in ((18,41,12,12),(17.5,30,10,9),(17,17,10,9.8),(13,49.5,5,3.5),(22.5,49.5,5,3.5)):d.ellipse(u(a-rx,b-ry,a+rx,b+ry),fill=255)
+        d.rectangle(u(9,44,28,51),fill=255)
+        for e in ((8.5,18.5,.3,11.5,9.5,10.6),(25.5,18.5,33.7,11.5,24.5,10.6)):d.polygon(u(*e),fill=255)             # ears flat out sideways
+        for y,x in ((25,8.5),(30,7.5),(35,6.6),(40,6.2),(45,6.6)):                                      # every hair on end
+            d.polygon(u(x+3,y-1.5,x-3.6,y-3.4,x+3,y+3),fill=255);d.polygon(u(36-x-2.4,y-1.5,36-x+4,y-3.4,36-x-2.4,y+3),fill=255)
     # One sample per 2px block, then shaded block by block, so the outline stays clean.
     a=np.asarray(m.filter(ImageFilter.GaussianBlur(K*1.1)).resize((36,54),Image.BOX))>127;a[52:]=False
     n=t=='night';by=lambda x,y:np.roll(np.roll(a,x,1),y,0);Y,X=np.mgrid[0:54,0:36]
@@ -941,19 +1000,36 @@ def cat(t):
     tone(a,C['base'])
     tone(~by(-6,0)|~by(-4,-3),C['cool']);tone(~by(-3,0),C['cooler'])                 # away from the lamp
     tone(~by(6,0)|~by(5,2),C['warm']);tone(~by(3,0)|~by(2,2),C['warmer'])              # towards it
-    for x,y,r,q in ((26,42,10,10),(15,28,9,8)):                                        # haunch and shoulder
-        d=((X-x)/r)**2+((Y-y)/q)**2;tone((d>.82)&(d<1.08)&(Y<y+4)&(X>x-6 if x>20 else X<x+2)&by(3,0)&by(-3,0),C['line'])
-    for x,y,k in ((17,21,3),(19,24,3),(16,27,3),(20,30,4),(17,33,3),(21,36,4),(15,38,3),(18,41,4),(12,35,3),(12,43,3),(24,33,3),(26,40,3),(23,45,4),(16,46,3),(28,46,3)):   # fur, lying down the back
-        for i in range(k):tone((X==x+i//2)&(Y==y+i),C['tuft'] if x>18 else C['warm'])
-    for x in (13,15,17):tone((X==x)&(Y>=11)&(Y<14),C['cool'] if x>13 else C['warm'])     # stripes between the ears
+    if not cross:
+        for x,y,r,q in ((26,42,10,10),(15,28,9,8)):                                        # haunch and shoulder
+            d=((X-x)/r)**2+((Y-y)/q)**2;tone((d>.82)&(d<1.08)&(Y<y+4)&(X>x-6 if x>20 else X<x+2)&by(3,0)&by(-3,0),C['line'])
+        for x,y,k in ((17,21,3),(19,24,3),(16,27,3),(20,30,4),(17,33,3),(21,36,4),(15,38,3),(18,41,4),(12,35,3),(12,43,3),(24,33,3),(26,40,3),(23,45,4),(16,46,3),(28,46,3)):   # fur, lying down the back
+            for i in range(k):tone((X==x+i//2)&(Y==y+i),C['tuft'] if x>18 else C['warm'])
+        for x in (13,15,17):tone((X==x)&(Y>=11)&(Y<14),C['cool'] if x>13 else C['warm'])     # stripes between the ears
     # one closed line all the way round, lit from the left
     tone(~by(0,1)&(Y<51),C['top']);tone(~by(-1,0)&(Y<51),C['far']);tone(~by(1,0)&(Y<51),C['rim'])
+    if cross:
+        def dot(c,*spots):
+            for x,y in spots:out[y,x]=(*hx(c),255)
+        def bar(c,x,y,w,h=1):dot(c,*((x+i,y+j) for i in range(w) for j in range(h)))
+        for x in range(9,26):dot(C['line'],(x,27+int(2.4*math.sin((x-9)/16*math.pi))))                 # chin over the chest
+        for x,y,k in ((13,31,3),(17,32,4),(21,31,3),(15,36,2),(19,36,2)):bar(C['tuft'] if x>16 else C['warm'],x,y,1,k)
+        bar(C['line'],17,40,1,12);bar(C['cooler'],18,40,1,12)                                             # two front legs
+        for x in (10,13,21,24):bar(C['line'],x,49,1,3)
+        dot('#6a3a44' if n else '#8a6460',(4,13),(5,13),(6,13),(6,14),(7,14),(27,14),(28,14),(28,13),(29,13),(30,13))
+        for x,m in ((10,1),(20,-1)):                                                                      # eyes, narrowed
+            bar('#ffd45a',x,16,5,2);bar('#fff0a8',x+(3 if m>0 else 1),16,1);bar('#0a0b1e',x+2,15,1,3)
+            dot('#0a0b1e',*((x+i,14+(i if m>0 else 4-i)//2) for i in range(5)),*((x+i,15) for i in ((3,4) if m>0 else (0,1))))
+        bar('#e58a8a',16,18,3);dot('#e58a8a',(17,19))
+        bar('#4a0f1c',13,20,9,5);bar('#4a0f1c',14,25,7);bar('#d9566a',15,23,5,2)                          # and all the teeth
+        bar('#fff6e4',13,20,2,2);dot('#fff6e4',(13,22),(21,22),(15,20),(17,20),(19,20),(15,24),(19,24));bar('#fff6e4',20,20,2,2)
+        dot('#c9c6d8' if n else '#fff6e4',(6,20),(5,20),(4,19),(3,19),(6,22),(5,22),(4,23),(3,23),(28,20),(29,20),(30,19),(31,19),(28,22),(29,22),(30,23),(31,23))
     return Image.fromarray(out,'RGBA')
 CARS=('taxi','hatch','dolmus','sedan');FRONTS=('front-taxi','front-sedan','front-dolmus')
 def draw(job):
     name,t=job
     if name=='skyline':return skyline(t)
-    if name=='cat':return cat(t).save(OUT/f'cat-{t}.webp',lossless=True)
+    if name in ('cat','cat-cross'):return cat(t,name!='cat').save(OUT/f'{name}-{t}.webp',lossless=True)
     s=car(t,name) if name in CARS else oncoming(t,name) if name in FRONTS else {'bus':bus,'window':window,'road':road,'roof':roof,'campus':campus,'castle':castle}[name](t)
     size={'castle':(160,100),'bus':(320,400),**{c:(220,240 if 'dolmus' in c else 160) for c in CARS+FRONTS}}.get(name)
     if name=='castle':publish(s.im.crop((0,0)+size),f'{name}-{t}')
@@ -963,4 +1039,4 @@ def skyline(t):publish(NIGHT if t=='night' else DAY,'ankara' if t=='night' else 
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor
     only=sys.argv[3:]   # names of pictures, to draw just those
-    with ProcessPoolExecutor(4) as pool:list(pool.map(draw,[(n,t) for t in ('night','day') for n in ('skyline','window','road','roof','campus','castle','cat','bus',*CARS,*FRONTS) if not only or n in only]))
+    with ProcessPoolExecutor(4) as pool:list(pool.map(draw,[(n,t) for t in ('night','day') for n in ('skyline','window','road','roof','campus','castle','cat','cat-cross','bus',*CARS,*FRONTS) if not only or n in only]))

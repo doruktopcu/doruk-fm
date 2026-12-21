@@ -162,7 +162,7 @@ const reader = (function cvReader(){
     return top+`<div class="certinfo"><span>${t('5 professional certifications, plus course certificates','5 profesyonel sertifika ve kurs sertifikaları')}</span>${link(social[4][1],t('Credly profile','Credly profili'))}</div>`+
       certs.map((c,i)=>`<article id="cert-${i}" class="cert"><div><h4>${safe(c.title)}</h4><div class="meta">${safe(c.provider)} <b>·</b> ${c.date[language]}</div></div>
       ${c.url?link(c.url,t('Verify','Doğrula')):''}</article>`).join('')+
-      `<p class="meta">${t('In progress','Devam ediyor')}: Scrum.org PSM I <b>·</b> ISTQB Certified Tester Foundation Level (CTFL v4.0)</p>`;
+      `<p class="meta">${t('In progress','Devam ediyor')}: Scrum.org PSM I <b>·</b> ISTQB Certified Tester Foundation Level (CTFL v4.0) <b>·</b> Google Cloud Associate Cloud Engineer <b>·</b> Google Cloud Professional Machine Learning Engineer <b>·</b> Claude Certified Developer - Foundations</p>`;
   }
   function render(preserve=false){
     const before=pages.scrollTop;
@@ -206,6 +206,7 @@ const reader = (function cvReader(){
   }
   function open(key,target=null,changeHash=true){
     if(!isOpen()){
+      desk.close(false);
       opener=document.activeElement;
       bar.prepend(frequency);
     }
@@ -264,8 +265,9 @@ const reader = (function cvReader(){
       if(result)sel.removeAllRanges();
     }
   }
-  function results(){
-    const q=query.value.trim(),rows=[];
+  // Shared with the laptop on the desk.
+  function find(q){
+    const rows=[];
     const add=(title,kind,key,id='',more='')=>{
       if(!match([title,kind,key,more].join(' '),q))return;
       rows.push({title,kind,key,id});
@@ -286,10 +288,14 @@ const reader = (function cvReader(){
       certs.forEach((c,i)=>add(c.title,c.provider,'certifications','cert-'+i,c.date.join(' ')));
       for(const [title,url] of social)if(match(title,q))rows.push({title,url,kind:t('Profile','Profil')});
     }
-    $('hits').innerHTML=rows.length?rows.map(r=>{
+    return rows.length?rows.map(r=>{
       const caption=`<span>${safe(r.title)}</span><small>${safe(r.kind)}</small>`;
       return r.url?`<a href="${safe(r.url)}" target="_blank" rel="noopener noreferrer">${caption}</a>`:`<button data-go="${r.key}" data-id="${r.id}">${caption}</button>`;
     }).join(''):`<p class="empty">${t('Nothing found. Try a project or skill.','Sonuç yok. Bir proje ya da beceri ara.')}</p>`;
+  }
+  function results(){
+    const q=query.value.trim();
+    $('hits').innerHTML=find(q);
     $('hits').scrollTop=0;
     if(!q&&route){
       const selected=$('hits').querySelector(`[data-go="${active(route)}"]`);
@@ -375,5 +381,5 @@ const reader = (function cvReader(){
     tools();readHash();
     window.addEventListener('hashchange',readHash);
   }
-  return {open,close,isOpen,setLanguage,start};
+  return {open,close,isOpen,setLanguage,start,find};
 })();
