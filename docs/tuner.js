@@ -23,6 +23,7 @@
     $('sound').setAttribute('aria-label',label);
     $('sound').querySelector('span').textContent=label;
     $('sound').setAttribute('aria-pressed',sound);
+    $('volume').hidden=!sound;$('volume').setAttribute('aria-label',t('Volume','Ses düzeyi'));
     if(current===hiddenStation){
       $('read').firstElementChild.textContent=sound?t('Replay 06 in Morse','06’yı tekrar dinle'):stationData[current].cta[lang];
     }
@@ -36,6 +37,15 @@
     audioState()
   }
   $('sound').onclick=toggleSound;
+  // A quarter to begin with, then wherever it was left.
+  const volume=$('volume');
+  function setVolume(){
+    volume.style.setProperty('--at',volume.value+'%');volume.setAttribute('aria-valuetext',volume.value+'%');
+    radioSound.setVolume(volume.value/100)
+  }
+  try{const kept=localStorage.getItem('doruk-fm-volume');if(/^\d{1,3}$/.test(kept))volume.value=kept}catch{}
+  volume.oninput=()=>{setVolume();try{localStorage.setItem('doruk-fm-volume',volume.value)}catch{}};
+  setVolume();
   function draw(animated=true){
     const s=stationData[current];
     document.documentElement.lang=t('en','tr');

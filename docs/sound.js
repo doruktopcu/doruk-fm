@@ -4,6 +4,70 @@
   const calls = [[62, 69, 66], [57, 64, 71], [59, 66, 69, 76], [67, 66, 62]];
   let ctx, dust, active, enabled = false, lastTick = -1;
 
+  // One lo-fi loop per station: file and length in seconds, eight bars each.
+  // Every file carries .2s of its own music before and after the loop, so the
+  // join stays clean whatever padding a browser's decoder adds. Nothing is
+  // fetched until the sound is on, and then only the station being heard.
+  const loops = [["music-about.m4a", 27.42857], ["music-engineering.m4a", 22.85714], ["music-research.m4a", 24], ["music-after-hours.m4a", 20.64517]];
+  const lead = .2, loudness = .34, tapes = [];
+  let music = null;
+
+  // The slider sets everything: the music in step with it, the call signs and
+  // static more gently, so they stay in balance at the default quarter.
+  let volume = .25, songs, effects;
+  function mix(ease = .03) {
+    if (!ctx) return;
+    songs.gain.setTargetAtTime(volume, ctx.currentTime, ease);
+    effects.gain.setTargetAtTime(2 * Math.sqrt(volume), ctx.currentTime, ease);
+  }
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(1, v));
+    mix();
+  }
+
+  function tape(index) {
+    return tapes[index] ||= fetch(loops[index][0])
+      .then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); })
+      .then(data => new OfflineAudioContext(2, 1, 44100).decodeAudioData(data))
+      .catch(() => { tapes[index] = null; }); // the call signs still play; try again next time
+  }
+  function stopMusic() {
+    if (!music) return;
+    const { source, volume } = music;
+    music = null;
+    if (!source) return;
+    volume.gain.cancelScheduledValues(ctx.currentTime);
+    volume.gain.setTargetAtTime(0, ctx.currentTime, .06);
+    source.stop(ctx.currentTime + .4);
+  }
+  async function playMusic(index) {
+    if (music && music.index === index) return level(0, .5);
+    stopMusic();
+    if (!loops[index]) return;
+    const mine = music = { index }, from = ctx, asked = ctx.currentTime;
+    const buffer = await tape(index);
+    if (!buffer || music !== mine || ctx !== from) return; // retuned or switched off meanwhile
+    const source = ctx.createBufferSource(), volume = ctx.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = lead;
+    source.loopEnd = lead + loops[index][1];
+    volume.gain.value = 0;
+    source.connect(volume).connect(songs);
+    const at = Math.max(ctx.currentTime, asked + .75); // after the call sign
+    source.start(at, lead);
+    Object.assign(mine, { source, volume });
+    if (staticSource) return;
+    volume.gain.setTargetAtTime(loudness, at, .7);
+  }
+  // Static covers the music while the needle is between stations.
+  function level(drift, ease) {
+    if (!music || !music.volume) return;
+    const { gain } = music.volume, t = ctx.currentTime;
+    gain.cancelScheduledValues(t);
+    gain.setTargetAtTime(loudness * (1 - Math.min(1, drift)), t, ease);
+  }
+
   function fade() {
     if (!active) return;
     const { bus, sources, created } = active;
@@ -24,7 +88,7 @@
     if (active) return active;
     const bus = ctx.createGain();
     bus.gain.value = .14;
-    bus.connect(ctx.destination);
+    bus.connect(effects);
     return active = { bus, sources: new Set(), created: ctx.currentTime };
   }
 
@@ -81,6 +145,7 @@
     volume.gain.cancelScheduledValues(t);
     volume.gain.setTargetAtTime(0, t, .009);
     noise.stop(t + .05);
+    level(0, .3);
   }
   function sweep(strength) {
     if (!enabled) return;
@@ -95,17 +160,19 @@
         band.frequency.value = 1340;
         band.Q.value = .75;
         volume.gain.value = 0;
-        noise.connect(band).connect(volume).connect(ctx.destination);
+        noise.connect(band).connect(volume).connect(effects);
         noise.start();
         staticSource = { noise, volume };
       }
       staticSource.volume.gain.setTargetAtTime(strength * .021, ctx.currentTime, .022);
+      level(strength, .05);
     } catch { disable(); }
   }
 
   function play(index) {
     endSweep();
     fade();
+    playMusic(index).catch(() => {});
     const t = ctx.currentTime;
     click(t, .18);
     lastTick = t;
@@ -133,14 +200,15 @@
 
   function disable() {
     enabled = false;
-    endSweep();
+    if (ctx) { endSweep(); stopMusic(); }
+    music = null;
     fade();
     if (ctx) {
       const old = ctx;
       ctx = dust = null;
       setTimeout(() => {
         if (old.state !== 'closed') old.close().catch(() => {});
-      }, 35);
+      }, 320);
     }
   }
 
@@ -150,6 +218,12 @@
     try {
       if (!ctx || ctx.state === 'closed') {
         ctx = new Audio();
+        songs = ctx.createGain();
+        effects = ctx.createGain();
+        songs.gain.value = volume;
+        effects.gain.value = 2 * Math.sqrt(volume);
+        songs.connect(ctx.destination);
+        effects.connect(ctx.destination);
         dust = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .2), ctx.sampleRate);
         const data = dust.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -176,6 +250,6 @@
     try { click(lastTick, .095); } catch { disable(); }
   }
 
-  window.radioSound = { enable, disable, tune, step, sweep, endSweep };
+  window.radioSound = { enable, disable, tune, step, sweep, endSweep, setVolume };
 })();
 

@@ -26,7 +26,7 @@ const cityMotion = (() => {
   // A glow in a few flat rings instead of a smooth blur.
   function rings(g,stops,count=4){
     const at=u=>{let k=0;while(k<stops.length-2&&u>stops[k+1][0])k++;const [a,p]=stops[k],[b,q]=stops[k+1],f=(u-a)/(b-a);return p+(q-p)*f};
-    return (color,k=1)=>{for(let i=0;i<count;i++){const tone=`rgba(${color},${at((i+.5)/count)*k})`;g.addColorStop(i/count,tone);g.addColorStop((i+1)/count,tone)}return g};
+    return (color,k=1)=>{for(let i=0;i<count;i++){const tone=`rgba(${color},${at((i+.5)/count)*k})`;g.addColorStop(i/count,tone);g.addColorStop((i+1)/count,tone)}g.addColorStop(1,`rgba(${color},0)`);return g}; // clear past the last ring
   }
   let c = screen&&grid(true); // the street lends it to one vehicle at a time
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -535,14 +535,14 @@ const cityMotion = (() => {
     const yellow=[['#c4761a','#e3a71c']],red=[['#7a1d2a','#ab302c']],white=[['#7b82ac','#d3d7d4']],green=[['#1f4552','#31766f']];
     const blue=[['#335f90','#3474a8'],['#959ec0','#dfe3e0']],city=[['#7c2832','#b23631'],['#9fa6c8','#e2e3dc']];
     const vehicles=[
-      vehicle('taxi',.636,0,135,[.155,.62],{sign:{at:.064,room:.62,texts:['TAKSİ']},pace:.24,paint:yellow,band:true}),
-      vehicle('hatch',.636,12,135,[.115,.6],{pace:.24,paint:red,hatch:true}),
-      vehicle('sedan',.636,24,135,[.155,.62],{pace:.24,paint:white}),
-      vehicle('dolmus',.859,5,143,[.11,.68],{sign:{at:.1125,room:.84,texts:['KIZILAY ULUS','KIZILAY']},wait:5,paint:blue,long:3,panes:4}),
-      vehicle('bus',.859,22.5,155,[.11,.62],{sign:{at:.126,room:.8,lit:true,texts:['104 BEYTEPE','104']},wait:7.5,paint:city,long:4.4,panes:6}),
-      vehicle('front-taxi',.369,3,135,[.16,.61],{sign:{at:.064,room:.62,texts:['TAKSİ']},pace:.34,facing:true,paint:yellow,band:true}),
-      vehicle('front-sedan',.369,20,135,[.16,.61],{pace:.34,facing:true,paint:green}),
-      vehicle('front-dolmus',.156,11,143,[.16,.66],{sign:{at:.1175,room:.84,texts:['ULUS KIZILAY','ULUS']},pace:.34,facing:true,paint:blue,long:3,panes:4})
+      vehicle('taxi',.636,0,135,[.155,.62],{sign:{at:.112,room:.4,most:.6,tall:.24,texts:['TAKSİ']},plate:['06 T 1036',.65],pace:.24,paint:yellow,band:true}),
+      vehicle('hatch',.636,12,135,[.115,.6],{plate:['06 DT 263',.65],pace:.24,paint:red,hatch:true}),
+      vehicle('sedan',.636,24,135,[.155,.62],{plate:['06 AL 378',.65],pace:.24,paint:white}),
+      vehicle('dolmus',.859,5,143,[.11,.68],{sign:{at:.075,room:.6,most:.72,tall:.2,texts:['KIZILAY ULUS','KIZILAY']},plate:['06 KU 360',.715],wait:5,paint:blue,long:3,panes:4}),
+      vehicle('bus',.859,22.5,155,[.11,.62],{sign:{at:.08,room:.69,most:.69,tall:.18,lit:true,texts:['104 BEYTEPE','104']},plate:['06 BE 104',.848],wait:7.5,paint:city,long:4.4,panes:6}),
+      vehicle('front-taxi',.369,3,135,[.16,.61],{sign:{at:.112,room:.4,most:.6,tall:.24,texts:['TAKSİ']},plate:['06 T 2640',.735],pace:.34,facing:true,paint:yellow,band:true}),
+      vehicle('front-sedan',.369,20,135,[.16,.61],{plate:['06 ED 812',.735],pace:.34,facing:true,paint:green}),
+      vehicle('front-dolmus',.156,11,143,[.16,.66],{sign:{at:.075,room:.6,most:.72,tall:.2,texts:['ULUS KIZILAY','ULUS']},plate:['06 UK 730',.79],pace:.34,facing:true,paint:blue,long:3,panes:4})
     ];
     // Where a vehicle is, some seconds after it set off: how near, how far it has
     // sunk behind the crest (0 to 1), and what its lights are doing.
@@ -570,30 +570,41 @@ const cityMotion = (() => {
       const g=c.createRadialGradient(x,y,0,x,y,r);
       c.fillStyle=rings(g,[[0,1],[1,0]],3)(color,strength*.8);c.fillRect(x-r,y-r,r*2,r*2);
     }
-    // Roof signs, in letters of a few blocks. The panel is always there and grows with
-    // the vehicle; it carries the longest text it has room for, or none while far away.
+    // Boards and number plates, in letters of a few blocks. A board is always there and
+    // grows with the vehicle; it carries the longest text it has room for, or specks
+    // while far away. On a dolmuş or taxi it stands on the roof, on a bus it is let in.
     const letters={T:'xxx.x..x..x..x.',A:'.x.x.xxxxx.xx.x',K:'x.xx.xxx.x.xx.x',S:'.xxx...x...xxx.',I:'xxxxx',İ:'x.xxx',Z:'xxx..x.x.x..xxx',L:'x..x..x..x..xxx',
-      Y:'x.xx.x.x..x..x.',U:'x.xx.xx.xx.xxxx',B:'xx.x.xxx.x.xxx.',E:'xxxx..xx.x..xxx',P:'xx.x.xxx.x..x..',1:'.xxx.x.x.x',0:'xxxx.xx.xx.xxxx',4:'x.xx.xxxx..x..x',' ':'.....'};
+      Y:'x.xx.x.x..x..x.',U:'x.xx.xx.xx.xxxx',B:'xx.x.xxx.x.xxx.',E:'xxxx..xx.x..xxx',P:'xx.x.xxx.x..x..',1:'.xxx.x.x.x',0:'xxxx.xx.xx.xxxx',4:'x.xx.xxxx..x..x',2:'xxx..xxxxx..xxx',3:'xxx..x.xx..xxxx',6:'xxxx..xxxx.xxxx',7:'xxx..x..x..x..x',8:'xxxx.xxxxx.xxxx',D:'xx.x.xx.xx.xxx.',' ':'.....'};
     const lettersWide=text=>[...text].reduce((sum,ch)=>sum+letters[ch].length/5+1,-1);
-    function sign(x,y,room,texts,tone,panel){
-      const w=Math.max(2,Math.round(room/PX)),full=lettersWide(texts[0])+2,text=texts.find(each=>lettersWide(each)+2<=w);
-      const size=Math.max(1,Math.floor(w/full)); // letters double once there is room
-      const h=text?Math.max(7,Math.min(7*size+2,Math.round(w*7/full))):Math.max(1,Math.min(6,Math.round(w*6/(lettersWide(texts[texts.length-1])+2))));
-      const left=Math.round(x/PX-w/2),top=Math.round(y/PX-h/2)+1;
-      c.fillStyle=panel;c.fillRect(left*PX,(top-1)*PX,w*PX,h*PX);
-      if(!text){ // too far to read: a row of specks where the letters will be
-        c.fillStyle=tone;const rows=h>4?2:1;
-        if(h>2)for(let k=1;k<w-1;k+=k%4===2?2:1)c.fillRect((left+k)*PX,(top-1+Math.floor((h-rows)/2))*PX,PX,rows*PX);
-        return;
-      }
-      let at=left+Math.floor((w-lettersWide(text)*size)/2);
-      const first=top-1+Math.round((h-5*size)/2),b=size*PX;
-      c.fillStyle=tone;
+    const tile=(tone,left,top,w,h)=>{c.fillStyle=tone;c.fillRect(left*PX,top*PX,w*PX,h*PX)};
+    function write(text,left,top,size,tone){
       for(const ch of text){
         const bits=letters[ch],across=bits.length/5;
-        for(let k=0;k<bits.length;k++)if(bits[k]==='x')c.fillRect(at*PX+k%across*b,first*PX+Math.floor(k/across)*b,b,b);
-        at+=(across+1)*size;
+        for(let k=0;k<bits.length;k++)if(bits[k]==='x')tile(tone,left+k%across*size,top+Math.floor(k/across)*size,size,size);
+        left+=(across+1)*size;
       }
+    }
+    const evenly=n=>Math.max(2,Math.round(n/2)*2); // vehicles are an even number of blocks wide
+    function sign(x,y,wide,board,n){
+      const text=7<=board.tall*wide&&board.texts.find(each=>lettersWide(each)+2<=board.most*wide),long=text?lettersWide(text):0;
+      const w=evenly(Math.max(board.room*wide,text?long+3:0)),size=Math.max(1,Math.floor(w/(long+4)));
+      const h=text?Math.max(5*size+2,Math.min(5*size+4,Math.round(wide*.1))):Math.max(1,Math.round(wide*.1));
+      const left=Math.round(x/PX)-w/2,top=Math.round(y/PX)-(board.lit?0:h);
+      const [panel,edge,tone]=board.lit?[['#10121f','#23282a'][n],['#05060f','#14181a'][n],'#ffb338']:[['#ffe9b0','#fff6d8'][n],['#c08a3a','#d8bd84'][n],'#14141c'];
+      tile(panel,left,top,w,h);if(h>3)tile(edge,left,top+h-1,w,1);
+      if(text)write(text,left+Math.floor((w-long*size)/2),top+Math.floor((h-5*size)/2),size,tone);
+      else if(h>2)for(let k=1;k<w-1;k+=3)tile(tone,left+k,top+1,Math.min(2,w-1-k),h>4?2:1); // too far to read
+    }
+    function plate(x,y,wide,text,n){
+      const long=lettersWide(text),near=long+5<=.32*wide,code=!near&&.3*wide>=23; // all of it, then 06 and the rest as marks
+      const w=near?evenly(Math.max(long+5,.28*wide)):code?24:evenly(.28*wide),h=near||code?7:Math.max(2,Math.round(wide*.075)),band=w>9?2:w>5?1:0;
+      const left=Math.round(x/PX)-w/2,top=Math.round(y/PX-h/2),ink=['#2a2c38','#30363b'][n];
+      if(w>9)tile(['#05060f70','#1f222455'][n],left-1,top-1,w+2,h+2);
+      tile(['#e2dccf','#fbfbf7'][n],left,top,w,h);if(band)tile(['#2a4aa0','#2f56b4'][n],left,top,band,h);
+      const room=w-band;
+      if(near)write(text,left+band+Math.floor((room-long)/2),top+1,1,ink);
+      else if(code){write('06',left+band+2,top+1,1,ink);tile(ink,left+band+11,top+2,4,3);tile(ink,left+band+16,top+2,4,3)}
+      else if(h>2){const each=Math.floor((room-4)/3),from=left+band+Math.floor((room-each*3-2)/2);if(each>0)for(let k=0;k<3;k++)tile(ink,from+k*(each+1),top+1,each,h-2)}
     }
     // The end nearest to us is a picture; the side that shows is built here, as
     // a solid reaching back towards the point where the lanes meet.
@@ -621,8 +632,10 @@ const cityMotion = (() => {
       const road=c;c=sheet;c.clearRect(0,0,1774,888); // all of it, or a neighbour's edge bleeds in
       c.save();
       if(!at.sunk){
-        c.globalAlpha=day?.32:.6;
-        shape([[-.5,0,-.03],[.5,0,-.03],[.53,0,.5],[.5,0,1.03],[-.5,0,1.03],[-.53,0,.5]],day?'#39434a':'#03041a');
+        for(const [grow,dark] of [[.035,day?.13:.3],[0,day?.24:.45]]){
+          const e=.47+grow,a=-.015-grow*.6,b=1.01+grow*.6;c.globalAlpha=dark;
+          shape([[-e+.05,0,a],[e-.05,0,a],[e,0,a+.05],[e+.01,0,.5],[e,0,b-.08],[e-.06,0,b],[-e+.06,0,b],[-e,0,b-.08],[-e-.01,0,.5],[-e,0,a+.05]],day?'#39434a':'#03041a');
+        }
         if(!day)for(const s of [-1,1])for(let k=0;k<20;k++){
           const wide=(9-k*.28)*(1+.35*Math.sin(k*2.3+t*5+s))*size;
           c.globalAlpha=(v.facing?.4:.7)*(1-k/20);c.fillStyle=v.facing?(k%3?'#b9a67c':'#ffe9b8'):k%3?'#c4231b':'#ff5638';
@@ -650,14 +663,19 @@ const cityMotion = (() => {
       const profile=f?[[0,.37],[.06,.39],[.3,.43],[.94,.42],[1,.37]]:[[0,.38],[.05,.42],[.74,.43],[.97,.37],[1,.31]];
       const shoulder=u=>.462-Math.max(0,u-.35)*.95,bumper=['#23264a','#4b5357'][n];
       if(!v.panes){
-        const deck=['#ffffff16','#ffffff3d'][n];
+        const deck=['#ffffff0e','#ffffff1f'][n];
         shape([[-.462,.13,1],[-.462,profile[4][1],1],[.462,profile[4][1],1],[.462,.13,1]],body);
         for(let k=3;k>=0;k--){
           const [b0,u0]=profile[k],[b1,u1]=profile[k+1],w0=shoulder(u0),w1=shoulder(u1),quad=[[-w0,u0,b0],[w0,u0,b0],[w1,u1,b1],[-w1,u1,b1]];
           shape(quad,body);shape(quad,deck);
         }
         // Mirrors sit by the front pillar, the far one behind the cabin.
-        const mirror=s=>{const b=f?set+.04:to-.1;shape([[s*.36,.45,b],[s*.5,.45,b],[s*.515,.5,b],[s*.5,.545,b],[s*.42,.545,b]],upper);shape([[s*.43,.465,b-.004],[s*.495,.465,b-.004],[s*.505,.5,b-.004],[s*.495,.53,b-.004],[s*.44,.53,b-.004]],f?body:shine)};
+        const mirror=s=>{
+          const b=f?set+.04:to-.1,m=s*(f?1:.86);
+          shape([[s*.29,.455,b],[s*.29,.485,b],[m*.45,.495,b],[m*.45,.46,b]],body);
+          shape([[m*.42,.455,b],[m*.5,.455,b],[m*.515,.475,b],[m*.515,.525,b],[m*.5,.545,b],[m*.42,.545,b]],upper);
+          if(!f&&w>220)shape([[m*.435,.475,b],[m*.5,.475,b],[m*.5,.525,b],[m*.435,.525,b]],shine);
+        };
         if(!f)mirror(-side);
         shape([[-ins,low,to],[-roof,high,to-.14],[roof,high,to-.14],[ins,low,to]],upper);
         shape([[-roof,high,set],[roof,high,set],[roof,high,to-.14],[-roof,high,to-.14]],upper);
@@ -675,13 +693,17 @@ const cityMotion = (() => {
           const u=1.232;shape([[-.2,u,.5],[.2,u,.5],[.2,u,.02],[-.2,u,.02]],upper);
           shape([[side*.2,crown,.02],[side*.2,u,.02],[side*.2,u,.5],[side*.2,crown,.5]],['#6f77a3','#b9c0bf'][n]);
         }
-        const mh=bus?.86:.62,mirror=s=>{for(const u of [.1,-.03])shape([[s*.36,mh+u+.025,.97],[s*.53,mh+u+.025,.97],[s*.53,mh+u-.005,.97],[s*.36,mh+u-.005,.97]],black);shape([[s*.475,mh+.13,.97],[s*.545,mh+.13,.97],[s*.545,mh-.06,.97],[s*.475,mh-.06,.97]],black);shape([[s*.485,mh+.115,.968],[s*.535,mh+.115,.968],[s*.535,mh-.045,.968],[s*.485,mh-.045,.968]],shine)};
+        const mh=bus?.86:.62,mirror=s=>{
+          shape([[s*.36,mh+.09,.97],[s*.5,mh+.09,.97],[s*.5,mh+.055,.97],[s*.36,mh+.055,.97]],black);
+          shape([[s*.475,mh+.11,.97],[s*.545,mh+.11,.97],[s*.545,mh-.07,.97],[s*.475,mh-.07,.97]],black);
+          if(w>220)shape([[s*.49,mh+.09,.968],[s*.53,mh+.09,.968],[s*.53,mh-.05,.968],[s*.49,mh-.05,.968]],shine);
+        };
         v.mirror=v.facing?()=>{}:mirror;v.mirror(-side);
       }
       if(side*(point(edge,.2,1)[0]-point(edge,.2,0)[0])>0){
         flank([[.04,.1],[.04,.2],[.96,.2],[.96,.1]],['#05060f','#24282a'][n]);
         if(v.panes){
-          const bus=v.long>4,top=bus?1.16:.97,waist=bus?.63:.53,a=bus?.425:.385;
+          const bus=v.long>4,top=bus?1.16:.97,waist=bus?.63:.53,a=bus?.425:.385,open=Math.abs(point(edge,.2,1)[0]-point(edge,.2,0)[0])/w>.3;
           flank([[0,.13],[0,waist],[1,waist],[1,.13]],body);
           flank([[0,waist],[0,top,a],[1,top,a],[1,waist]],upper);
           const lo=waist+.06,hi=bus?1.0:.86,slope=up=>.462-(.462-a)*(up-waist)/(top-waist);
@@ -689,9 +711,15 @@ const cityMotion = (() => {
             const b0=.05+.9*k/v.panes,b1=.05+.9*(k+.86)/v.panes,b=b0+(b1-b0)*.45;
             flank([[b0,lo,slope(lo)],[b0,hi,slope(hi)],[b1,hi,slope(hi)],[b1,lo,slope(lo)]],glass);
             flank([[b0,lo,slope(lo)],[b0,hi,slope(hi)],[b,hi,slope(hi)],[b0+(b-b0)*.3,lo,slope(lo)]],shine);
+            if(open&&k!==1){ // someone in most of the seats
+              const seat=b0+(b1-b0)*.55,wide=(b1-b0)*.2,head=lo+(hi-lo)*.68,[hair,coat]=[[['#10122e','#3a2c26'],['#1c2350','#4f6a72']],[['#141228','#241f1e'],['#33203f','#84524a']],[['#1a1a3a','#57412e'],['#20304e','#5d7050']]][k%3];
+              flank([[seat-wide*1.5,lo],[seat-wide*1.2,lo+(head-lo)*.45],[seat+wide*1.2,lo+(head-lo)*.45],[seat+wide*1.5,lo]].map(([b,u])=>[b,u,slope(u)]),coat[n]);
+              flank([[seat-wide,lo+(head-lo)*.45],[seat-wide,head-.02],[seat-wide*.5,head],[seat+wide*.5,head],[seat+wide,head-.02],[seat+wide,lo+(head-lo)*.45]].map(([b,u])=>[b,u,slope(u)]),hair[n]);
+            }
           }
+          flank([[0,.2],[0,.33],[1,.33],[1,.2]],['#05072026','#23283a22'][n]);flank([[0,waist-.07],[0,waist-.045],[1,waist-.045],[1,waist-.07]],['#ffffff1c','#ffffff50'][n]);
           flank([[0,.13],[0,.2],[1,.2],[1,.13]],seam);for(const b of [0,.965])flank([[b,.09],[b,bus?.142:.17],[b+.035,bus?.142:.17],[b+.035,.09]],bumper);
-          for(const b of bus?[.12,.46,.72]:[.3,.7])flank([[b,.2],[b,waist-.03],[b+.004,waist-.03],[b+.004,.2]],seam);
+          if(open)for(const b of bus?[.12,.46,.72]:[.3,.7])flank([[b,.2],[b,waist-.03],[b+.004,waist-.03],[b+.004,.2]],seam);
           flank([[0,waist-.03],[0,waist],[1,waist],[1,waist-.03]],upper);
         }else{
           const from=set;
@@ -699,7 +727,7 @@ const cityMotion = (() => {
           for(let k=0;k<4;k++){
             const [b0,u0]=profile[k],[b1,u1]=profile[k+1];
             const strip=[[b0,Math.min(u0,.35)],[b0,u0,shoulder(u0)],[b1,u1,shoulder(u1)],[b1,Math.min(u1,.35)]];
-            flank(strip,body);flank(strip,['#ffffff10','#ffffff2b'][n]);
+            flank(strip,body);flank(strip,['#ffffff0c','#ffffff18'][n]);
           }
           const at2=(u,up)=>ins-(ins-roof)*(up-low)/(high-low);
           flank([[from,low,ins],[from,high,roof],[to-.14,high,roof],[to,low,ins]],upper);
@@ -707,9 +735,11 @@ const cityMotion = (() => {
             flank([[b0,l,at2(0,l)+.004],[b0+lean0,u,at2(0,u)+.004],[b1-lean1,u,at2(0,u)+.004],[b1,l,at2(0,l)+.004]],glass);
             flank([[b0,l,at2(0,l)+.004],[b0+lean0,u,at2(0,u)+.004],[b0+lean0+.06,u,at2(0,u)+.004],[b0+.03,l,at2(0,l)+.004]],shine)};
           const mid=(from+to)/2;win(from+.035,mid-.015,f?.03:.01,0);win(mid+.015,to-.04,0,.08);
-          for(const b of [from+.1,mid,to-.05])flank([[b,.16],[b,.41],[b+.008,.41],[b+.008,.16]],seam);
+          for(const b of [from+.1,mid,to-.05])flank([[b,.16],[b,.41],[b+.012,.41],[b+.012,.16]],seam);
+          flank([[0,.19],[0,.25],[1,.25],[1,.19]],['#05072026','#23283a22'][n]);
+          for(const b of [mid-.09,to-.14])flank([[b,.335],[b,.352],[b+.055,.352],[b+.055,.335]],black); // door handles
           flank([[0,.13],[0,.19],[1,.19],[1,.13]],seam);for(const b of [0,.93])flank([[b,.11],[b,.18],[b+.07,.18],[b+.07,.11]],bumper);
-          if(v.band)for(let k=0;k<22;k++)flank([[k/22,.352+(k%2)*.014],[k/22,.366+(k%2)*.014],[(k+1)/22,.366+(k%2)*.014],[(k+1)/22,.352+(k%2)*.014]],black);
+          if(v.band)flank([[0,.352],[1,.352],[1,.37],[0,.37]],black);
         }
         if(!f)v.mirror(side);
         // Rims and arches only where enough of the side shows to carry them.
@@ -734,7 +764,12 @@ const cityMotion = (() => {
       }
       if(v.sign){
         const k=v.panes?1:shrink(set),cx=v.panes?x:x+vx*(1-k),cy=v.panes?y:y+vy*(1-k);
-        sign(cx,cy-h*k*(1-v.sign.at),w*k*v.sign.room,v.sign.texts,v.sign.lit?'#ffb338':'#14141c',v.sign.lit?['#10121f','#23282a'][n]:['#ffe9b0','#fff6d8'][n]);
+        sign(cx,cy-h*k*(1-v.sign.at),w*k/PX,v.sign,n);
+      }
+      if(v.plate)plate(x,y-h*(1-v.plate[1]),w/PX,v.plate[0],n);
+      if(v.band&&!v.facing){ // the taxi's chequers, in whole blocks
+        const each=Math.max(1,Math.round(w/PX/44)),many=Math.floor(w*.45/PX/each),top=Math.round((y-h*.52)/PX);
+        for(let k=-many;k<many;k++)tile(black,Math.round(x/PX)+k*each,top+(k&1)*each,each,each);
       }
       for(const s of [-1,1]){
         const lx=x+s*w*(.5-v.lamp[0]),ly=y-h+h*v.lamp[1];
@@ -755,13 +790,13 @@ const cityMotion = (() => {
     // door is hidden by the vehicle, so whoever reaches it has got on.
     const door=[1418,727];
     const looks=[
-      {coat:'#3f8a95',hair:'#3a2a22',legs:'#3b4456',bag:'#c98a3a'},
-      {coat:'#d9624f',hair:'#7a4a2c',legs:'#4a5a78'},
-      {coat:'#e0a93f',hair:'#2d2420',legs:'#34404f',bag:'#8a4a3a'},
-      {coat:'#6f8f4c',hair:'#1f1a1a',legs:'#4b4a48'},
-      {coat:'#7d68a8',hair:'#5a3524',legs:'#2f3a52',bag:'#d9624f'},
-      {coat:'#4f7fc0',hair:'#8a6a3c',legs:'#3d3d44'},
-      {coat:'#c77f96',hair:'#2a1f1c',legs:'#5a5f6b',bag:'#3f6f8a'}
+      {coat:'#3f8a95',hair:'#3a2a22',legs:'#3b4456',bag:'#c98a3a',shirt:'#efe6d2',shoes:'#8a4f36',style:'parted'},
+      {coat:'#d9624f',hair:'#7a4a2c',legs:'#4a5a78',shirt:'#f3efe4',shoes:'#39424e',style:'long'},
+      {coat:'#e0a93f',hair:'#2d2420',legs:'#34404f',bag:'#8a4a3a',shirt:'#6b7f92',shoes:'#b8483c',style:'short'},
+      {coat:'#6f8f4c',hair:'#1f1a1a',legs:'#4b4a48',shirt:'#e6dcc4',shoes:'#4a3a30',hat:'#5a4636',style:'cap'},
+      {coat:'#7d68a8',hair:'#5a3524',legs:'#2f3a52',bag:'#d9624f',shirt:'#f0d9c0',shoes:'#c7bfb2',style:'bun'},
+      {coat:'#4f7fc0',hair:'#8a6a3c',legs:'#3d3d44',shirt:'#f3efe4',shoes:'#d0cabb',style:'short'},
+      {coat:'#c77f96',hair:'#2a1f1c',legs:'#5a5f6b',bag:'#3f6f8a',shirt:'#f3efe4',shoes:'#6a3f4a',style:'long'}
     ];
     const people=[
       // two for the dolmuş, which stands at the stop from 13.9 to 18.9
@@ -777,12 +812,12 @@ const cityMotion = (() => {
       {look:6,path:[[35,...door],[36.6,1494,740],[44,1800,824]]}
     ];
     const mix=(a,b,k)=>{const at=n=>n[0]==='#'?[1,3,5].map(i=>parseInt(n.slice(i,i+2),16)):n.match(/\d+/g).map(Number),u=at(a),v=at(b);return `rgb(${u.map((n,i)=>Math.round(n+(v[i]-n)*k))})`};
-    const atNight=looks.map(look=>Object.fromEntries(Object.entries(look).map(([part,tone])=>[part,mix(tone,'#141a45',.5)])));
+    const atNight=looks.map(look=>Object.fromEntries(Object.entries(look).map(([part,tone])=>[part,tone[0]==='#'?mix(tone,'#141a45',.5):tone])));
     function walk(t,who,age){
       const path=who.path;
       let k=0;
       while(k<path.length-2&&age>path[k+1][0])k++;
-      const [a,b]=[path[k],path[k+1]],u=(age-a[0])/(b[0]-a[0]),x=a[1]+(b[1]-a[1])*u,y=a[2]+(b[2]-a[2])*u;
+      const [a,b]=[path[k],path[k+1]],along=(age-a[0])/(b[0]-a[0]),x=a[1]+(b[1]-a[1])*along,y=a[2]+(b[2]-a[2])*along;
       const moving=a[1]!==b[1]||a[2]!==b[2],side=Math.sign(b[1]-a[1])*Math.min(1,Math.abs(b[1]-a[1])/40);
       const size=sizeAt((y-650)/82)/sizeAt(1.1),h=104*size,tones=(day?looks:atNight)[who.look],skin=day?'#e2b594':'#8d6a72';
       // Built from whole blocks and moved in eight steps, like an old sprite sheet:
@@ -799,42 +834,103 @@ const cityMotion = (() => {
       c.save();
       c.globalAlpha=day?.25:.5;put(-least(.15,2),-1,least(.3,4),least(.04,1),day?'#39434a':'#03041a');c.globalAlpha=1;
       const run=moving&&who.run,dx=side||.35,swing=moving?(run?.2:.13):0; // going straight up, legs lift rather than swing
-      const leg=least(.075,2),sleeve=least(.06,2),body=least(.2,4),hip=part(.46),neck=part(.79);
+      // One detail is u blocks: single blocks at the stop, larger ones up close.
+      const u=Math.max(1,Math.round(tall/48)),fine=tall>=26,look=tones.style;
+      const leg=least(.085,2),sleeve=least(.07,2),body=least(.21,4),hip=part(.46),neck=part(.8);
+      const front=!moving,profile=Math.abs(side)>.4,facing=side<0?-1:1;
+      // A limb has a lit side and a shaded edge, and a crease where it bends.
+      const limb=(from,to,thick,tone)=>{bone(from,to,thick,fine?dark(tone,.28):tone);if(fine){
+        const [ax,ay]=from,[bx,by]=to,steps=Math.max(Math.abs(bx-ax),Math.abs(by-ay),1);
+        for(let k=0;k<=steps;k++)put(Math.round(ax+(bx-ax)*k/steps-thick/2),Math.round(ay+(by-ay)*k/steps),Math.max(1,thick-u),thick,tone)}};
       const legTo=(s,tone)=>{
-        const go=Math.sin(beat)*s*swing,lift=moving?Math.max(0,Math.cos(beat)*s)*(run?.14:.06):0,gap=.045*s;
-        const knee=[part(gap+go*dx*.6+(run?side*lift*.5:0)),part(.24+lift*.5)],foot=[part(gap+go*dx-lift*side*.8),part(.03+lift)];
-        bone([part(gap),hip],knee,leg,tone);bone(knee,foot,leg,tone);
-        put(Math.round(knee[0]-leg/2),knee[1],leg,Math.max(1,Math.round(leg/2)),light(tone,.28));
-        put(Math.round(foot[0]-leg/2)+(side<0?-1:0),Math.max(0,foot[1]-1),leg+(side?1:0),least(.04,1),day?'#26262b':'#05061a');
+        const go=Math.sin(beat)*s*swing,lift=moving?Math.max(0,Math.cos(beat)*s)*(run?.14:.06):0,gap=.05*s;
+        const knee=[part(gap+go*dx*.6+(run?side*lift*.5:0)),part(.24+lift*.5)],foot=[part(gap+go*dx-lift*side*.8),part(.035+lift)];
+        limb([part(gap),hip],knee,leg,tone);limb(knee,foot,leg,tone);
+        const kx=Math.round(knee[0]-leg/2),fx=Math.round(foot[0]-leg/2),fy=Math.max(0,foot[1]-u);
+        if(fine){put(kx,knee[1]+u,Math.max(1,leg-u),u,light(tone,.22));put(kx+u,knee[1]-u,Math.max(1,leg-u),u,dark(tone,.35))}
+        const toe=profile?u:0,shoe=tones.shoes;
+        put(fx-(facing<0?toe:0),fy,leg+toe,least(.05,1)+(fine?u:0),shoe);
+        if(fine){put(fx-(facing<0?toe:0),fy,leg+toe,u,light(shoe,.6));put(fx,fy+least(.05,1)+u,leg,u,dark(tone,.4))} // sole, turn-up
       };
       const armTo=(s,tone)=>{
-        const go=-Math.sin(beat)*s*swing,bent=run?.12:0,at=s*(body/2/tall+.015);
-        const elbow=[part(at+s*.02+go*dx*.7),part(.6)],hand=[part(at+go*dx*1.4+bent*dx),part(.47+bent*1.3)];
-        bone([part(at),neck-sleeve],elbow,sleeve,tone);bone(elbow,hand,sleeve,tone);
-        put(Math.round(elbow[0]-sleeve/2),elbow[1],sleeve,1,light(tone,.3));
-        put(Math.round(hand[0]-sleeve/2),hand[1]-1,sleeve,least(.045,1),skin);
+        const go=-Math.sin(beat)*s*swing,bent=run?.12:0,at=s*(body/2/tall+.02);
+        const elbow=[part(at+s*.02+go*dx*.7),part(.62)],hand=[part(at+go*dx*1.4+bent*dx),part(.48+bent*1.3)];
+        limb([part(at),neck-sleeve-(fine?u:0)],elbow,sleeve,tone);limb(elbow,hand,sleeve,tone);
+        const ex=Math.round(elbow[0]-sleeve/2),hx=Math.round(hand[0]-sleeve/2);
+        if(fine){put(ex,elbow[1],sleeve,u,dark(tone,.3));put(ex,elbow[1]+u,Math.max(1,sleeve-u),u,light(tone,.2));put(hx,hand[1]+u,sleeve,u,dark(tone,.4))}
+        put(hx,hand[1]-u,sleeve,least(.045,1),skin);
+        if(fine)put(hx+sleeve-u,hand[1]-u,u,least(.045,1),dark(skin,.2));
       };
       legTo(1,dark(tones.legs,.3));legTo(-1,tones.legs);
-      const left=-Math.floor(body/2)+(run?Math.sign(side):0);
+      const left=-Math.floor(body/2)+(run?Math.sign(side):0),low=hip+bob,high=neck+bob,mid=left+Math.floor(body/2);
       armTo(-1,dark(tones.coat,.3));
-      put(left,hip+bob,body,neck-hip,tones.coat);                            // coat
-      put(left+body-least(.05,1),hip+bob,least(.05,1),neck-hip,dark(tones.coat,.25)); // its far side in shade
-      put(left,hip+bob,body,1,dark(tones.coat,.4));put(left,neck-1+bob,body,1,light(tones.coat,.25)); // hem, shoulders
-      if(tones.bag){
-        const b=least(.11,3);
-        for(let k=0;k<neck-hip-1;k++)put(left+Math.round(k*(body-1)/(neck-hip-1)),hip+1+k+bob,1,1,dark(tones.bag,.35));
-        put(left-Math.round(b*.6),hip-Math.round(b*.4)+bob,b,b,tones.bag);put(left-Math.round(b*.6),hip-Math.round(b*.4)+b-1+bob,b,1,light(tones.bag,.3));
+      // The coat: rounded shoulders, a shaded far side, folds, pockets and a hem.
+      const far=Math.max(1,Math.round(body*.2)),coat=tones.coat;
+      put(left,low,body,high-low-(fine?u:0),coat);
+      if(fine)put(left+u,high-u,body-2*u,u,light(coat,.25));else put(left,high-1,body,1,light(coat,.25));
+      put(left+body-far,low,far,high-low-(fine?2*u:0),dark(coat,.25));
+      if(fine){
+        put(left,low+2*u,u,high-low-4*u,light(coat,.16));
+        const tuck=low+Math.round((high-low)*.4);
+        put(left+2*u,tuck,2*u,u,dark(coat,.2));put(left+3*u,tuck-u,2*u,u,dark(coat,.2));put(left+body-far-2*u,tuck+3*u,2*u,u,dark(coat,.2));
+        if(front){
+          put(mid,low+u,u,high-low-3*u,dark(coat,.38));                          // zip
+          put(mid-u,high-2*u,3*u,2*u,tones.shirt);put(mid,high-3*u,u,u,tones.shirt); // open collar
+          put(mid-2*u,high-2*u,u,2*u,light(coat,.32));put(mid+2*u,high-2*u,u,2*u,dark(coat,.15));
+          put(left+u,low+3*u,2*u,u,dark(coat,.42));put(left+body-3*u,low+3*u,2*u,u,dark(coat,.5));
+        }else if(!profile){
+          put(left+2*u,high-3*u,body-4*u,2*u,dark(coat,.2));put(left+3*u,high-4*u,body-6*u,u,dark(coat,.28)); // hood, down
+          put(mid,low+u,u,Math.round((high-low)*.35),dark(coat,.18));
+        }else put(facing<0?left+u:left+body-2*u,low+3*u,u,3*u,dark(coat,.4));
       }
-      armTo(1,tones.coat);
-      const head=least(.135,3),hl=-Math.floor(head/2)+(run?Math.sign(side):0),hb=neck+1+bob,hair=Math.max(1,Math.round(head*.4));
-      put(hl+1,neck+bob,Math.max(1,head-2),1,dark(skin,.2));                  // neck
-      put(hl,hb,head,head,skin);
-      put(hl,hb+head-hair,head,hair+1,tones.hair);
-      const profile=Math.abs(side)>.4,eye=dark(skin,.75),level=hb+Math.floor(head/2)-(head>5?0:1);
-      if(profile)put(side<0?hl+head-Math.max(1,hair-1):hl,hb+1,Math.max(1,hair-1),head-1,tones.hair); // seen from the side
-      else if(moving)put(hl,hb+1,head,head-1,tones.hair);                     // from behind
-      else if(head>3)for(const e of [1,head-2])put(hl+e,level,1,1,eye);       // waiting, facing the traffic
-      if(profile&&head>3)put(side<0?hl+1:hl+head-2,level,1,1,eye);
+      put(left,low,body,u,dark(coat,.42));
+      if(tones.bag){
+        const b=least(.12,3),bx=left-Math.round(b*.6),by=hip-Math.round(b*.4)+bob;
+        for(let k=0;k<high-low-u;k++)put(left+Math.round(k*(body-u)/(high-low-u)),low+u+k,u,1,dark(tones.bag,.35));
+        put(bx,by,b,b,tones.bag);put(bx,by+b-Math.max(1,Math.round(b*.35)),b,Math.max(1,Math.round(b*.35)),light(tones.bag,.22));
+        if(fine){put(bx+b-u,by,u,b,dark(tones.bag,.25));put(bx+Math.floor(b/2),by+Math.round(b*.45),u,u,'#e8d7a0');put(bx,by,b,u,dark(tones.bag,.35))}
+      }
+      armTo(1,coat);
+      const head=least(.145,3),hl=-Math.floor(head/2)+(run?Math.sign(side):0),hb=neck+1+bob,hair=tones.hair;
+      if(!fine){
+        const top=Math.max(1,Math.round(head*.4)),level=hb+Math.floor(head/2)-1;
+        put(hl+1,neck+bob,Math.max(1,head-2),1,dark(skin,.2));put(hl,hb,head,head,skin);put(hl,hb+head-top,head,top+1,hair);
+        if(profile)put(side<0?hl+head-Math.max(1,top-1):hl,hb+1,Math.max(1,top-1),head-1,hair);
+        else if(moving)put(hl,hb+1,head,head-1,hair);
+        else if(head>3)for(const e of [1,head-2])put(hl+e,level,1,1,dark(skin,.75));
+      }else{
+        const shadow=dark(skin,.2),eye=dark(skin,.8),shine=light(hair,.22),deep=dark(hair,.35),level=hb+Math.round(head*.42),crown=hb+head;
+        put(hl+2*u,neck+bob-u,head-4*u,2*u,shadow);                                // neck
+        put(hl,hb+u,head,head-u,skin);put(hl+u,hb,head-2*u,u,skin);                // a face with a chin
+        const cap=(a,w)=>{put(a,crown-u,w,u,hair);put(a+u,crown,w-2*u,u,hair)};    // rounded crown
+        cap(hl,head);
+        if(front){
+          put(hl+head-u,hb+u,u,head-3*u,shadow);put(hl,crown-2*u,head,u,hair);
+          put(look==='parted'?hl+u:hl+3*u,crown-2*u,u,u,look==='parted'?skin:hair);
+          put(hl,crown-3*u,u,u,hair);put(hl+head-u,crown-3*u,u,u,deep);
+          const inset=Math.max(u,Math.round(head*.22/u)*u);
+          for(const x of [hl+inset,hl+head-u-inset]){put(x,level,u,u,eye);put(x,level+u,u,u,dark(skin,.32))} // eyes under brows
+          put(hl+Math.floor(head/2/u)*u,level-u,u,u,shadow);                       // nose
+          put(hl+Math.floor((head/u-1)/2)*u,hb+u,2*u,u,mix(shadow,'#8a3a3a',.45)); // mouth
+          if(look==='long')for(const x of [hl-u,hl+head]){put(x,hb-u,u,head,x<0?hair:deep);put(x<0?hl:hl+head-u,hb-u,u,2*u,x<0?hair:deep)}
+        }else if(profile){
+          const back=facing<0?hl+Math.round(head*.5):hl,nose=facing<0?hl-u:hl+head,eyeAt=facing<0?hl+u:hl+head-2*u;
+          put(back,hb+(look==='long'?-u:2*u),Math.ceil(head*.5),head-(look==='long'?-u:2*u),hair);
+          put(hl,crown-2*u,head,u,hair);put(nose,level-u,u,u,skin);put(eyeAt,level,u,u,eye);
+          put(facing<0?hl+u:hl+head-2*u,hb+u,u,u,mix(shadow,'#8a3a3a',.45));
+          put(facing<0?back-u:back+Math.ceil(head*.5),level-u,u,2*u,shadow);        // ear
+          put(facing<0?hl+head-u:hl,hb+3*u,u,head-4*u,deep);
+        }else{
+          put(hl,hb+(look==='long'?-2*u:2*u),head,head-(look==='long'?-2*u:2*u),hair); // from behind
+          for(const x of [hl-u,hl+head])if(look!=='long')put(x,level-u,u,2*u,x<0?skin:shadow);
+          put(hl+head-u,hb+2*u,u,head-3*u,deep);
+          for(let k=1;k<head/u-1;k+=2)put(hl+k*u,hb+(look==='long'?-u:2*u),u,Math.round(head*.35),deep); // ends of the hair
+        }
+        put(hl+2*u,crown-u,Math.max(u,head-5*u),u,shine);
+        if(look==='bun'){put(hl+u,crown+u,head-3*u,2*u,hair);put(hl+2*u,crown+2*u,u,u,shine)}
+        if(look==='cap'){put(hl,crown-u,head,2*u,tones.hat);put(hl+u,crown+u,head-2*u,u,tones.hat);put(hl+2*u,crown,u,u,light(tones.hat,.3));
+          if(front)put(hl-u,crown-2*u,head+2*u,u,dark(tones.hat,.35));else if(profile)put(facing<0?hl-2*u:hl+head-u,crown-2*u,3*u,u,dark(tones.hat,.35))}
+      }
       c.restore();
     }
     // Posts that stand between us and the pavement: [x, width, top, foot].

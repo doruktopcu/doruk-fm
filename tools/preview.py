@@ -39,6 +39,8 @@ def bundle():
     doc = re.sub(r'  <link rel="preload".*?>\n', '', doc)
     scripts = re.findall(r'<script src="([^"]+)" defer></script>', doc)
     js = "\n".join(read(filename) for filename in scripts)
+    for name in ("about", "engineering", "research", "after-hours"):
+        js = js.replace(f'"music-{name}.m4a"', '"' + inline(f"music-{name}.m4a", "audio/mp4") + '"')
     if not js or "</script>" in js.lower():
         raise ValueError("Check the script tags before exporting.")
     doc = re.sub(r'  <script src="[^"]+" defer></script>\n', '', doc)

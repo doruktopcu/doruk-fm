@@ -66,7 +66,7 @@ const reader = (function cvReader(){
         ${indexLink('skills',t('Skills & certifications','Beceriler ve sertifikalar'),t('5 professional · AWS, Google, Anthropic','5 profesyonel · AWS, Google, Anthropic'))}
       </div>
       <div class="rowlinks social">${social.slice(2).map(([name,url])=>link(url,name)).join('')}</div>
-      <div class="credit">${t('Designed by','Tasarım:')} ${link('https://talattutar.com/','Talat Tutar')}</div>
+      <div class="credit">${t('Designed by','Tasarım:')} ${link('https://talattutar.com/','Talat Tutar')} · ${t('Music by','Müzik:')} ${link('https://freemusicarchive.org/music/holiznacc0/','HoliznaCC0')}</div>
       <div class="credit">© 2026 Doruk Topcu <b>·</b> ${link('https://doruktopcu.github.io/CV/',t('Original CV on GitHub Pages','GitHub Pages’teki orijinal CV'))}</div>`;
   }
   function career(){
